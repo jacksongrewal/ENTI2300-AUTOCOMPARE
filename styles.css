@@ -196,7 +196,8 @@ input, select {
   background: #fcfcfa;
   color: var(--ink);
 }
-select { appearance: auto; }
+select { appearance: auto; min-width: 0; }
+#configuration { text-overflow: ellipsis; }
 
 input:focus, select:focus {
   outline: 2px solid #d96937;
@@ -229,33 +230,6 @@ input[aria-invalid="true"] {
   color: #71796c;
   margin: 15px 0 0;
 }
-
-/* Fuel helper */
-.helper {
-  margin-top: 20px;
-  border: 1px solid #eeefe9;
-  border-radius: 10px;
-  padding: 0 16px;
-  background: #fafaf7;
-}
-.helper summary {
-  padding: 14px 0;
-  font-size: 14px;
-  font-weight: bold;
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.helper[open] { padding-bottom: 16px; }
-.helper-grid { margin-top: 4px; }
-.helper-result {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: bold;
-}
-.helper-result .btn-ghost { border-style: solid; background: var(--surface); }
 
 .form-actions {
   display: flex;

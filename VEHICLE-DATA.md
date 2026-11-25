@@ -6,3 +6,5 @@ The bundled catalog contains 29,379 distinct configurations from Natural Resourc
 - Available conventional 2025 configurations came from [this mirrored CSV](https://github.com/Vicmandip1/Fuel-Ratings/blob/main/data/fuel_consumption_master.csv).
 
 The catalog is grouped by model year. Each row contains make, model, vehicle class, engine/motor description, transmission code, fuel code, combined fuel use (L/100 km, or m³/100 km for natural gas), combined electricity use (kWh/100 km), and blended fuel use (L/100 km while operating in the plug-in test cycle). Zeroes in non-applicable consumption fields are placeholders. Identical rows are deduplicated. Coverage varies by model year and powertrain.
+
+Store raw downloads and intermediate datasets in the ignored `datasets/` or `data/` directories. The browser catalog `vehicle-data.js` is listed in `.gitignore` for local copies and is intentionally tracked as a published site asset.

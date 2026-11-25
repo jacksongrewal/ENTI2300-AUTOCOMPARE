@@ -48,32 +48,20 @@
       </section>
 
       <section class="card">
-        <p class="step">02 / EVERYDAY OWNERSHIP</p>
-        <h2>Monthly ownership costs</h2>
-        <div class="grid" id="ownership-fields"></div>
-        <details class="helper">
-          <summary>Help me estimate fuel</summary>
-          <div class="grid helper-grid">
-            <div>
-              <label for="km">Distance per month (km)</label>
-              <input id="km" type="number" min="0" step="1" value="1500">
-            </div>
-            <div>
-              <label for="consumption">Fuel use (L/100 km)</label>
-              <input id="consumption" type="number" min="0" step="0.1" value="8">
-            </div>
-            <div>
-              <label for="fuel-price">Fuel price ($/L)</label>
-              <input id="fuel-price" type="number" min="0" step="0.01" value="1.55">
-            </div>
-            <div class="helper-result">
-              <span id="fuel-estimate">≈ $186.00 / month</span>
-              <button type="button" class="btn-ghost" id="apply-fuel">Use this estimate</button>
-            </div>
+        <p class="step">02 / THE FORECAST</p>
+        <h2>Find your vehicle</h2>
+        <div class="grid">
+          <div><label for="year">Model year</label><select id="year"></select></div>
+          <div><label for="make">Make</label><select id="make"></select></div>
+          <div><label for="model">Model</label><select id="model"></select></div>
+          <div><label for="configuration">Configuration</label><select id="configuration"></select></div>
+          <div class="field">
+            <label for="distance">Annual distance (km)</label>
+            <input id="distance" type="number" min="0" step="1" aria-describedby="distance-error">
+            <span class="field-error" id="distance-error"></span>
           </div>
-          <p class="hint">For an electric vehicle, use kWh/100 km and your electricity price per kWh instead.</p>
-        </details>
-        <p class="hint">Use monthly averages for occasional expenses. Tickets and fines are optional; leave them at $0 if you do not expect any.</p>
+        </div>
+        <p class="hint">Fuel and charging use <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">Natural Resources Canada ratings</a>. Insurance, maintenance, tires, and repairs use budgeting allowances.</p>
       </section>
 
       <div class="form-actions">
@@ -94,7 +82,8 @@
         <div class="finance">Amount financed <strong id="financed">—</strong></div>
         <div class="finance">Interest over the loan <strong id="interest">—</strong></div>
         <div class="callout" id="difference"></div>
-        <p class="note">This estimates monthly cash outflow. It excludes depreciation, upfront payments, registration and dealer fees unless you add them. Monthly reserves for repairs and tires may differ from actual spending.</p>
+        <p class="note" id="assumptions"></p>
+        <p class="note">This estimates monthly cash outflow. The vehicle forecast excludes parking, fines, depreciation, upfront payments, registration, and dealer fees. Monthly reserves for repairs and tires may differ from actual spending.</p>
       </section>
     </aside>
   </div>
@@ -149,6 +138,7 @@
 <footer>Beyond the Sticker Price · A clearer view of vehicle ownership. Calculations run in your browser; nothing is stored or sent anywhere.</footer>
 
 <div class="tooltip" id="tooltip" hidden></div>
+<script src="vehicle-data.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

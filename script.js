@@ -25,6 +25,19 @@ const OWNERSHIP = [
 const FIELDS = [...PURCHASE, ...OWNERSHIP];
 const FIELD_IDS = FIELDS.map(([id]) => id);
 const MAX_VEHICLES = 3;
+const DISTANCE_DEFAULT = '15000';
+const catalog = typeof vehicleCatalog === 'undefined' ? {} : vehicleCatalog;
+
+const fuels = {
+  X: { name: 'Regular gasoline', rate: 1.60, unit: 'L' },
+  Z: { name: 'Premium gasoline', rate: 1.85, unit: 'L' },
+  D: { name: 'Diesel', rate: 1.70, unit: 'L' },
+  E: { name: 'E85', rate: 1.55, unit: 'L' },
+  N: { name: 'Natural gas', rate: 1.25, unit: 'm³' },
+  B: { name: 'Electric' },
+};
+const electricityRate = 0.17;
+const plugInChargeShare = 0.5;
 
 // Each vehicle keeps its color slot for life: color follows the vehicle, not its position.
 const VEHICLE_COLORS = ['#257de0', '#f47230', '#00b894'];
@@ -35,7 +48,8 @@ const CATEGORIES = [
   { label: 'Loan payment', color: '#f2a600', get: (v, r) => r.payment },
   { label: 'Insurance', color: '#ee7fac', get: v => v.insurance },
   { label: 'Fuel / charging', color: '#008a17', get: v => v.fuel },
-  { label: 'Maintenance, repairs & tires', color: '#6a4ce2', get: v => v.maintenance + v.repairs + v.tires },
+  { label: 'Maintenance & tires', color: '#6a4ce2', get: v => v.maintenance + v.tires },
+  { label: 'Unexpected repair reserve', color: '#367c80', get: v => v.repairs },
   { label: 'Parking, fines & other', color: '#ec4647', get: v => v.parking + v.tickets + v.other }
 ];
 
@@ -64,7 +78,7 @@ const years = n => `${n} year${n === 1 ? '' : 's'}`;
 function makeVehicle(slot, name, values) {
   const v = {};
   FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? 0); });
-  return { slot, name, values: v };
+  return { slot, name, values: v, lookup: null, distance: DISTANCE_DEFAULT };
 }
 
 function defaultState() {
@@ -98,7 +112,15 @@ function parseVehicle(veh) {
     if (bad) invalid.add(id);
     values[id] = n;
   });
-  return { ok: invalid.size === 0, values, invalid };
+  let forecast;
+  if (veh.lookup) {
+    const km = Number(veh.distance);
+    if (!veh.distance.trim() || !Number.isFinite(km) || km < 0 || !Number.isInteger(km)) invalid.add('distance');
+    const rating = catalog[veh.lookup.year]?.[veh.lookup.index];
+    forecast = rating && forecastOwnership(rating, veh.lookup.year, km, values.price);
+    if (forecast) Object.assign(values, forecast);
+  }
+  return { ok: invalid.size === 0 && (!veh.lookup || !!forecast), values, invalid };
 }
 
 // Amount financed = max(0, price + sales tax - down payment - trade-in); fixed-rate monthly amortization.
@@ -116,6 +138,30 @@ function estimate(v) {
 // Cash spent by the end of month m: down payment + loan payments made so far + running costs.
 function cumulative(v, r, m) {
   return v.downPayment + r.payment * Math.min(m, v.loanTerm) + r.running * m;
+}
+
+function forecastOwnership(vehicle, year, annualDistance, price) {
+  const [, , vehicleClass, , , fuelCode, liquid, electric, blended] = vehicle;
+  const fuel = fuels[fuelCode];
+  const monthlyKm = annualDistance / 12;
+  const electricShare = electric && liquid ? plugInChargeShare : Number(Boolean(electric));
+  const liquidCost = liquid ? (liquid * (1 - electricShare) + blended * electricShare) * fuel.rate : 0;
+  const energy = (liquidCost + electric * electricShare * electricityRate) * monthlyKm / 100;
+
+  const age = Math.max(0, new Date().getFullYear() - Number(year));
+  const largeVehicle = /utility|pickup|van/i.test(vehicleClass);
+  const insurance = Math.min(350, 110 + price * 0.0015 + (largeVehicle ? 20 : 0));
+  const maintenance = (fuelCode === 'B' ? 25 : 35) + monthlyKm * (largeVehicle ? 0.04 : 0.025);
+  const tires = monthlyKm * (largeVehicle ? 0.025 : 0.018);
+  const repair = 25 + Math.min(age, 20) * 5 + monthlyKm * 0.012 + (largeVehicle ? 15 : 0);
+
+  const assumptions = [
+    `${annualDistance.toLocaleString('en-CA')} km/year`,
+    liquid ? `${fuel.name.toLowerCase()} at ${money(fuel.rate)}/${fuel.unit}` : '',
+    electric ? `electricity at ${money(electricityRate)}/kWh` : '',
+    electric && liquid ? `${plugInChargeShare * 100}% of distance in charge-depleting mode` : '',
+  ].filter(Boolean);
+  return { fuel: energy, insurance, maintenance, tires, repairs: repair, assumptions, parking: 0, tickets: 0, other: 0 };
 }
 
 function results() {
@@ -171,8 +217,11 @@ $('add-vehicle').addEventListener('click', () => {
   if (state.vehicles.length >= MAX_VEHICLES) return;
   const used = new Set(state.vehicles.map(v => v.slot));
   const slot = [0, 1, 2].find(s => !used.has(s));
-  const copy = { ...activeVehicle().values };
-  state.vehicles.push(makeVehicle(slot, `Vehicle ${VEHICLE_LETTERS[slot]}`, copy));
+  const current = activeVehicle();
+  const copy = makeVehicle(slot, `Vehicle ${VEHICLE_LETTERS[slot]}`, current.values);
+  copy.lookup = current.lookup && { ...current.lookup };
+  copy.distance = current.distance;
+  state.vehicles.push(copy);
   selectVehicle(state.vehicles.length - 1);
   $('vehicle-name').focus();
   $('vehicle-name').select();
@@ -197,13 +246,16 @@ function fieldHTML([id, label]) {
   </div>`;
 }
 $('purchase-fields').innerHTML = PURCHASE.map(fieldHTML).join('');
-$('ownership-fields').innerHTML = OWNERSHIP.map(fieldHTML).join('');
 $('preset').insertAdjacentHTML('beforeend', Object.keys(PRESETS).map(name => `<option>${esc(name)}</option>`).join(''));
 
 function renderForm() {
   const veh = activeVehicle();
   $('vehicle-name').value = veh.name;
-  FIELD_IDS.forEach(id => { $(id).value = veh.values[id]; });
+  PURCHASE.forEach(([id]) => { $(id).value = veh.values[id]; });
+  $('distance').value = veh.distance;
+  const rating = catalog[veh.lookup?.year]?.[veh.lookup?.index];
+  $('year').value = veh.lookup?.year || '';
+  renderLookup(rating?.[0] ?? veh.lookup?.make, rating?.[1] ?? veh.lookup?.model, veh.lookup?.index ?? (veh.lookup ? '' : undefined));
   $('preset').value = '';
 }
 
@@ -217,8 +269,10 @@ $('calculator').addEventListener('input', e => {
     if (tabName) tabName.textContent = vehicleName(veh);
   } else if (FIELD_IDS.includes(id)) {
     veh.values[id] = e.target.value;
+  } else if (id === 'distance') {
+    veh.distance = e.target.value;
   } else {
-    return; // fuel helper inputs handle themselves
+    return;
   }
   update();
 });
@@ -229,38 +283,69 @@ $('preset').addEventListener('change', e => {
   const veh = activeVehicle();
   FIELD_IDS.forEach(id => { veh.values[id] = String(PRESETS[name][id]); });
   veh.name = name;
+  veh.lookup = null;
+  veh.distance = DISTANCE_DEFAULT;
   renderTabs();
   renderForm();
   update();
 });
 
 function fieldMessage(id) {
+  if (id === 'distance') return 'Enter a whole number of kilometres of 0 or more.';
   if (id === 'loanTerm') return 'Enter a whole number of months from 1 to 600.';
   if (id === 'interestRate' || id === 'taxRate') return 'Enter a percentage from 0 to 100.';
   return 'Enter an amount of 0 or more.';
 }
 
-/* ---------- Fuel helper ---------- */
+/* ---------- Vehicle lookup ---------- */
 
-function fuelEstimate() {
-  const km = Number($('km').value), use = Number($('consumption').value), price = Number($('fuel-price').value);
-  if (![km, use, price].every(n => Number.isFinite(n) && n >= 0)) return null;
-  return km / 100 * use * price;
+function populate(select, label, options, value) {
+  select.replaceChildren(new Option(label, ''), ...options.map(([name, key]) => new Option(name, key)));
+  select.value = value ?? (options.length === 1 ? options[0][1] : '');
+  select.disabled = !options.length;
 }
-function updateFuelHelper() {
-  const f = fuelEstimate();
-  $('fuel-estimate').textContent = f === null ? 'Enter values of 0 or more' : `≈ ${money(f)} / month`;
-  $('apply-fuel').disabled = f === null;
+
+const uniqueChoices = (rows, column) => [...new Set(rows.map(([, row]) => row[column]))]
+  .sort((a, b) => a.localeCompare(b)).map(value => [value, value]);
+
+function renderLookup(make, model, index) {
+  const rows = (catalog[$('year').value] || []).map((row, i) => [i, row]);
+  populate($('make'), 'Choose a make', uniqueChoices(rows, 0), make);
+  const matchingMake = rows.filter(([, row]) => row[0] === $('make').value);
+  populate($('model'), 'Choose a model', uniqueChoices(matchingMake, 1), model);
+  const configurations = matchingMake.filter(([, row]) => row[1] === $('model').value);
+  populate($('configuration'), 'Choose a configuration', configurations.map(([key, row]) => {
+    const [, , vehicleClass, powertrain, transmission, fuel, liquid, electric, blended] = row;
+    const label = [
+      electric && liquid ? 'Plug-in hybrid' : fuels[fuel].name,
+      powertrain, transmission, vehicleClass,
+      electric && `${electric} kWh/100 km`,
+      blended && `${blended} L/100 km while charged`,
+      liquid && `${liquid} ${fuels[fuel].unit}/100 km`,
+    ].filter(Boolean).join(' · ');
+    return [label, key];
+  }), index);
 }
-['km', 'consumption', 'fuel-price'].forEach(id => $(id).addEventListener('input', updateFuelHelper));
-$('apply-fuel').addEventListener('click', () => {
-  const f = fuelEstimate();
-  if (f === null) return;
-  activeVehicle().values.fuel = f.toFixed(2);
-  $('fuel').value = f.toFixed(2);
-  update();
-  $('fuel').focus();
-});
+
+populate($('year'), 'Choose a year', Object.keys(catalog).reverse().map(year => [year, year]));
+for (const id of ['year', 'make', 'model', 'configuration']) {
+  $(id).addEventListener('change', () => {
+    if (id !== 'configuration') {
+      renderLookup(id === 'year' ? undefined : $('make').value, id === 'model' ? $('model').value : undefined);
+    }
+    const veh = activeVehicle();
+    const year = $('year').value;
+    const index = $('configuration').value;
+    veh.lookup = year ? { year, make: $('make').value, model: $('model').value, index: index === '' ? null : Number(index) } : null;
+    const rating = veh.lookup && catalog[year]?.[veh.lookup.index];
+    if (rating) {
+      veh.name = `${year} ${rating[0]} ${rating[1]}`;
+      $('vehicle-name').value = veh.name;
+      renderTabs();
+    }
+    update();
+  });
+}
 
 /* ---------- Main update ---------- */
 
@@ -272,11 +357,12 @@ function update() {
 }
 
 function renderSummary(res) {
-  FIELD_IDS.forEach(id => {
+  [...PURCHASE.map(([id]) => id), 'distance'].forEach(id => {
     const bad = res.invalid.has(id);
     $(id).setAttribute('aria-invalid', bad);
     $(`${id}-error`).textContent = bad ? fieldMessage(id) : '';
   });
+  $('assumptions').textContent = '';
   $('summary-title').textContent = `${res.name}: estimated monthly cash cost`;
   if (!res.r) {
     $('total').textContent = '—';
@@ -287,14 +373,19 @@ function renderSummary(res) {
     $('difference').hidden = true;
     $('status').textContent = res.invalid.size
       ? 'Check the highlighted fields to see an estimate.'
-      : 'Please enter smaller values to calculate an estimate.';
+      : res.veh.lookup && !catalog[res.veh.lookup.year]?.[res.veh.lookup.index]
+        ? 'Choose a vehicle configuration to see its forecast.'
+        : 'Please enter smaller values to calculate an estimate.';
     return;
   }
   const { r, v } = res;
   $('total').textContent = money(r.total);
   $('financed').textContent = money(r.financed);
   $('interest').textContent = money(r.interest);
-  $('status').textContent = 'Updates as you type.';
+  $('status').textContent = v.assumptions ? 'Forecast based on the selected vehicle.' : 'Illustrative or saved ownership values. Choose a vehicle for a forecast.';
+  if (v.assumptions) {
+    $('assumptions').textContent = `Energy assumptions: ${v.assumptions.join(' · ')}. The unexpected repair reserve is ${money(v.repairs * 12)} per year and is included in the total.`;
+  }
   $('breakdown').innerHTML = CATEGORIES.map(c => `<div class="row"><span><i class="key" style="background:${c.color}"></i>${c.label}</span><strong>${money(c.get(v, r))}</strong></div>`).join('');
   $('difference').hidden = false;
   $('difference').textContent = r.payment > 0
@@ -572,7 +663,7 @@ function encodeState() {
   const data = {
     a: state.active,
     h: state.horizon,
-    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: FIELD_IDS.map(id => veh.values[id]) }))
+    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: FIELD_IDS.map(id => veh.values[id]), l: veh.lookup, d: veh.distance }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -594,7 +685,13 @@ function loadFromHash() {
     }).map(v => {
       const values = {};
       FIELD_IDS.forEach((id, i) => { values[id] = String(v.f[i]).slice(0, 20); });
-      return { slot: v.s, name: String(v.n || '').slice(0, 40), values };
+      const lookup = v.l && Object.hasOwn(catalog, v.l.year) ? {
+        year: String(v.l.year),
+        make: String(v.l.make || ''),
+        model: String(v.l.model || ''),
+        index: Number.isInteger(v.l.index) ? v.l.index : null,
+      } : null;
+      return { slot: v.s, name: String(v.n || '').slice(0, 40), values, lookup, distance: String(v.d ?? DISTANCE_DEFAULT).slice(0, 20) };
     });
     if (!vehicles.length) return null;
     const horizon = Math.min(10, Math.max(1, Math.round(Number(data.h)) || 5));
@@ -656,5 +753,4 @@ new ResizeObserver(entries => {
 /* ---------- Start ---------- */
 
 $('horizon').value = state.horizon;
-updateFuelHelper();
 selectVehicle(state.active);
