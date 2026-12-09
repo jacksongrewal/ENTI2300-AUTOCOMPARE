@@ -618,7 +618,9 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 /* Shop for financing */
 /* Grid columns may shrink below their content, so a wide table scrolls inside its own wrapper. */
 .layout > * { min-width: 0; }
-.fin-amount { margin: 0 0 4px; font-size: 14px; font-weight: bold; }
+.fin-amount { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0 0 4px; font-size: 14px; color: var(--ink-2); }
+.fin-amount span { white-space: nowrap; }
+.fin-amount strong { color: var(--ink); }
 .fin-table th, .fin-table td { padding: 8px 4px; }
 .fin-table thead th { text-align: right; white-space: nowrap; min-width: 0; }
 .fin-table thead th:first-child { text-align: left; }
@@ -713,6 +715,13 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 .view-control label { font-weight: normal; font-size: 13px; color: var(--ink-2); }
 .view-control select { padding: 9px 10px; }
 .listings { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* Vehicle search with its list of matches */
+.vehicle-search { position: relative; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--soft); }
+.results { position: absolute; z-index: 4; left: 0; right: 0; top: calc(100% - 20px); margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--field); border-radius: 4px; background: #ffffff; box-shadow: 0 10px 24px rgba(42, 40, 34, .18); }
+.results[hidden] { display: none; }
+.results li { padding: 10px 12px; border-radius: 3px; font-size: 15px; cursor: pointer; }
+.results li[aria-selected="true"], .results li[data-hit]:hover { background: var(--deep-2); color: var(--surface); }
+.results .none { color: var(--ink-2); cursor: default; }
 .listings[hidden] { display: none; }
 .search-row { display: flex; align-items: center; gap: 10px; }
 .search-row span { flex: none; font-size: 13px; color: var(--ink-2); }

@@ -11,7 +11,7 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | Feature | Research theme it answers |
 |---|---|
 | **The receipt**: value lost, dealer add-ons, GST, interest and running costs over the ownership period, in one total | Hidden costs: the real costs show up after the sale |
-| **Vehicle lookup** with Natural Resources Canada fuel ratings and model specifications (power, weight, engine) | Information overload, and a public source buyers can trust |
+| **Vehicle search and lookup**: type a year, make or model to pick a vehicle in one step, or use the four lists; Natural Resources Canada fuel ratings and model specifications (power, weight, engine) | Information overload, and a public source buyers can trust |
 | **Quote check**: flags a dealer quote above the advertised price and states Alberta's all-in pricing rule | Dealer add-ons |
 | **Trade-in estimator**: a dealer-offer range and a private-sale range | Trade-ins are hard to value |
 | **Dealer reputation**: reviews from several sites in one place, price-match rate, what to watch for | Trust: reputation is the signal buyers value most |
@@ -24,7 +24,7 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | **Deal lookup**: a search box that opens Kijiji, Facebook Marketplace and web searches for any text, plus AutoTrader.ca and Carpages.ca for the chosen vehicle, in Calgary or Edmonton | Information overload |
 | **Dealership lookup**: type a real dealership's name to open its Google reviews, Facebook page, DealerRater results, BBB profile and AMVIC, then enter the rating you found so it appears on the receipt and in the comparison | Trust |
 | **Cost view**: costs per year by default, or totals over the loan term or a chosen number of years | Hidden costs |
-| **Share links**: the comparison is saved in the page URL | A second opinion before signing |
+| **Share links**: "Copy share link" puts the current comparison in a link | A second opinion before signing |
 
 ## Sample data
 
@@ -76,7 +76,7 @@ Configure GitHub Pages to deploy from your main branch and the root folder.
 - The budget check uses a common rule of thumb: all car costs under about 20% of take-home pay.
 - Deal and dealership links open the other sites' own search pages in a new tab. The site does not load or store listings or reviews; a looked-up dealership's rating is typed in by the buyer. Catalog model names are simplified for the search ("Civic Sedan" becomes "Civic"), so some models may need the search adjusted on the listing site.
 - The page loads its fonts (Archivo and Open Sans) from Google Fonts and falls back to Arial without them.
-- Calculations run in the browser. There is no database; entered values are kept only in the page URL.
+- Calculations run in the browser and nothing is stored: there is no database, no cookies and no saved state, so every visit starts from the examples. A comparison leaves the page only when the buyer clicks "Copy share link"; opening that link loads it once and then clears it from the address bar.
 
 ## Quick check
 

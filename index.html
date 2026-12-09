@@ -35,11 +35,16 @@
   </div>
 
   <div class="layout">
-    <form id="calculator" role="tabpanel" aria-labelledby="" novalidate>
+    <form id="calculator" role="tabpanel" aria-labelledby="" novalidate autocomplete="off">
 
       <section class="card">
         <p class="step">01 · THE VEHICLE</p>
         <h2>Find your vehicle</h2>
+        <div class="vehicle-search">
+          <label for="vehicle-search">Search vehicles</label>
+          <input id="vehicle-search" type="search" role="combobox" aria-expanded="false" aria-controls="vehicle-results" aria-autocomplete="list" autocomplete="off" maxlength="60" placeholder="e.g. 2019 Honda Civic">
+          <ul id="vehicle-results" class="results" role="listbox" aria-label="Matching vehicles" hidden></ul>
+        </div>
         <div class="grid">
           <div><label for="year">Model year</label><select id="year"></select></div>
           <div><label for="make">Make</label><select id="make"></select></div>
@@ -208,12 +213,12 @@
           <h2 id="receipt-title">—</h2>
           <div class="receipt-view">
             <label for="view">Show costs</label>
-            <select id="view" class="view-select">
+            <select id="view" class="view-select" autocomplete="off">
             <option value="year">Per year</option>
             <option value="term">Over the loan term</option>
             <option value="custom">Over a set period</option>
             </select>
-            <span class="years-wrap"><label for="years">Keep it</label> <input id="years" type="number" inputmode="numeric" min="1" max="10" step="1" value="5"> <span>years</span></span>
+            <span class="years-wrap"><label for="years">Keep it</label> <input id="years" type="number" inputmode="numeric" min="1" max="10" step="1" value="5" autocomplete="off"> <span>years</span></span>
           </div>
           <div id="receipt-body"></div>
           <p class="receipt-foot">NO REFUNDS ON SURPRISES</p>
@@ -238,7 +243,7 @@
     <div class="controls">
       <div class="view-control">
         <label for="view-2">Show costs</label>
-        <select id="view-2" class="view-select">
+        <select id="view-2" class="view-select" autocomplete="off">
             <option value="year">Per year</option>
             <option value="term">Over the loan term</option>
             <option value="custom">Over a set period</option>
@@ -246,11 +251,11 @@
       </div>
       <div class="horizon years-wrap">
         <label for="horizon">How long you'll keep it: <strong id="horizon-value">5 years</strong></label>
-        <input id="horizon" type="range" min="1" max="10" step="1" value="5">
+        <input id="horizon" type="range" min="1" max="10" step="1" value="5" autocomplete="off">
       </div>
       <div class="income">
         <label for="income">Monthly take-home pay ($) <span class="optional">optional</span></label>
-        <input id="income" type="number" inputmode="decimal" min="0" step="100" placeholder="Budget check">
+        <input id="income" type="number" inputmode="decimal" min="0" step="100" placeholder="Budget check" autocomplete="off">
       </div>
     </div>
 

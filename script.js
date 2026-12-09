@@ -1,5 +1,6 @@
 // Beyond the Sticker Price: browser-only prototype of a "real cost" receipt for car buyers.
-// Everything runs client-side. State lives in memory and in the URL hash (for share links).
+// Everything runs client-side. State lives in memory only, so every visit starts from the examples.
+// "Copy share link" puts the current comparison in a link; opening that link loads it once.
 // Dealer reviews, trade-in values and resale values are sample data for demonstration.
 'use strict';
 
@@ -165,6 +166,7 @@ function defaultUsedVehicle() {
 }
 
 let state = loadFromHash() || defaultState();
+clearHash();
 
 // How costs are shown: 'year' averages them per year of ownership, 'term' totals them over each
 // vehicle's own loan term, 'custom' totals them over the chosen number of years.
@@ -449,6 +451,7 @@ function renderForm() {
   $('dealer-score').value = veh.dealerScore;
   $('listing-query').value = veh.search || vehicleQuery(veh);
   $('winter-set').checked = veh.winterSet;
+  closeSearch();
   const rating = ratingFor(veh);
   $('year').value = veh.lookup?.year || '';
   renderLookup(rating?.[0] ?? veh.lookup?.make, rating?.[1] ?? veh.lookup?.model, veh.lookup?.index ?? (veh.lookup ? '' : undefined));
@@ -484,7 +487,6 @@ $('calculator').addEventListener('input', e => {
   } else if (e.target.dataset.offer) {
     state.offers[Number(e.target.dataset.offer)][e.target.dataset.field] = e.target.value;
     renderFinancing(results()[state.active]);
-    scheduleHashSave();
     return;
   } else {
     return;
@@ -577,7 +579,14 @@ function renderFinancing(res) {
     ['Web search', `https://www.google.com/search?q=${q(`car loan rates ${city}`)}`]
   ]);
   const financed = res.r ? res.r.financed : null;
-  $('fin-amount').textContent = financed === null ? 'Check the highlighted fields' : `Financing ${money0(financed)}`;
+  // Show how the amount is built, so it is clear what the down payment and trade-in take off.
+  $('fin-amount').innerHTML = financed === null ? 'Check the highlighted fields' : [
+    `${res.v.quote === null ? 'Price' : 'Quote'} ${money0(res.r.base)}`,
+    `+ tax ${money0(res.r.tax)}`,
+    res.v.downPayment > 0 ? `− down payment ${money0(res.v.downPayment)}` : '',
+    res.v.tradeIn > 0 ? `− trade-in ${money0(res.v.tradeIn)}` : '',
+    `= <strong>Financing ${money0(financed)}</strong>`
+  ].filter(Boolean).map(part => `<span>${part}</span>`).join(' ');
   $('fin-deal-rate').textContent = res.r ? `${plain(res.v.interestRate)}%` : '—';
   $('fin-deal-term').textContent = res.r ? res.v.loanTerm : '—';
   // Each row: the deal's own loan first, then the offers.
@@ -650,7 +659,8 @@ $('ti-use').addEventListener('click', () => {
 
 function populate(select, label, options, value) {
   select.replaceChildren(new Option(label, ''), ...options.map(([name, key]) => new Option(name, key)));
-  select.value = value ?? (options.length === 1 ? options[0][1] : '');
+  const listed = value !== undefined && options.some(([, key]) => String(key) === String(value));
+  select.value = listed || value === '' ? value : options.length === 1 ? options[0][1] : '';
   select.disabled = !options.length;
 }
 
@@ -677,29 +687,130 @@ function renderLookup(make, model, index) {
 }
 
 populate($('year'), 'Choose a year', Object.keys(catalog).reverse().map(year => [year, year]));
-for (const id of ['year', 'make', 'model', 'configuration']) {
-  $(id).addEventListener('change', () => {
-    if (id !== 'configuration') {
-      renderLookup(id === 'year' ? undefined : $('make').value, id === 'model' ? $('model').value : undefined);
-    }
-    const veh = activeVehicle();
-    const year = $('year').value;
-    const index = $('configuration').value;
-    veh.lookup = year ? { year, make: $('make').value, model: $('model').value, index: index === '' ? null : Number(index) } : null;
-    veh.search = '';
-    if (id === 'year' && year) {
-      veh.values.age = String(Math.max(0, new Date().getFullYear() - Number(year)));
-      $('age').value = veh.values.age;
-    }
-    const rating = ratingFor(veh);
-    if (rating) {
-      veh.name = `${year} ${rating[0]} ${rating[1]}`;
-      $('vehicle-name').value = veh.name;
-      renderTabs();
-    }
-    update();
-  });
+// Point the active vehicle at a year, make and model. Whatever still applies is kept, so the forecast
+// does not fall back to example numbers: a new year keeps the make, the model and the same engine and
+// transmission when that year has them, and a model with several configurations starts on its first.
+function chooseVehicle(year, make, model) {
+  const veh = activeVehicle();
+  const before = ratingFor(veh);
+  const yearChanged = year !== (veh.lookup?.year || '');
+  $('year').value = year;
+  // Model names change between years ("Civic Sedan" was plain "Civic"), so fall back to the same base name.
+  const models = [...new Set((catalog[year] || []).filter(row => row[0] === make).map(row => row[1]))];
+  if (model && !models.includes(model)) model = models.find(name => listingModel(name) === listingModel(model)) ?? model;
+  const same = before && (catalog[year] || []).findIndex(row =>
+    row[0] === make && row[1] === model && row[3] === before[3] && row[4] === before[4] && row[5] === before[5]);
+  renderLookup(make, model, same >= 0 ? same : undefined);
+  if ($('model').value && $('configuration').value === '' && $('configuration').options.length > 1) {
+    $('configuration').selectedIndex = 1;
+  }
+  saveLookup(yearChanged);
 }
+
+// Store what the four lookup lists now show.
+function saveLookup(yearChanged) {
+  const veh = activeVehicle();
+  const year = $('year').value;
+  const index = $('configuration').value;
+  veh.lookup = year ? { year, make: $('make').value, model: $('model').value, index: index === '' ? null : Number(index) } : null;
+  veh.search = '';
+  if (yearChanged && year) {
+    veh.values.age = String(Math.max(0, new Date().getFullYear() - Number(year)));
+    $('age').value = veh.values.age;
+  }
+  const rating = ratingFor(veh);
+  if (rating) {
+    veh.name = `${year} ${rating[0]} ${rating[1]}`;
+    $('vehicle-name').value = veh.name;
+    renderTabs();
+  }
+  update();
+}
+
+$('year').addEventListener('change', () => chooseVehicle($('year').value, $('make').value, $('model').value));
+$('make').addEventListener('change', () => chooseVehicle($('year').value, $('make').value, undefined));
+$('model').addEventListener('change', () => chooseVehicle($('year').value, $('make').value, $('model').value));
+$('configuration').addEventListener('change', () => saveLookup(false));
+
+/* ---------- Vehicle search ---------- */
+
+// One entry per year, make and model, newest first. Built on first use.
+let vehicleIndex = null;
+function searchVehicles(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  if (!vehicleIndex) {
+    vehicleIndex = [];
+    for (const year of Object.keys(catalog).reverse()) {
+      const seen = new Set();
+      for (const row of catalog[year]) {
+        const key = `${row[0]}|${row[1]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        vehicleIndex.push({ year, make: row[0], model: row[1], text: `${year} ${row[0]} ${row[1]}`.toLowerCase() });
+      }
+    }
+  }
+  const found = [];
+  for (const entry of vehicleIndex) {
+    if (words.every(word => entry.text.includes(word))) {
+      found.push(entry);
+      if (found.length === 8) break;
+    }
+  }
+  return found;
+}
+
+let searchHits = [];
+let searchActive = -1;
+function renderSearch() {
+  const input = $('vehicle-search'), list = $('vehicle-results');
+  const open = input.value.trim() !== '';
+  list.hidden = !open;
+  input.setAttribute('aria-expanded', open);
+  input.setAttribute('aria-activedescendant', searchActive >= 0 ? `vehicle-hit-${searchActive}` : '');
+  list.innerHTML = !open ? '' : searchHits.length
+    ? searchHits.map((hit, i) => `<li role="option" id="vehicle-hit-${i}" data-hit="${i}" aria-selected="${i === searchActive}">${esc(`${hit.year} ${hit.make} ${hit.model}`)}</li>`).join('')
+    : '<li class="none">No match</li>';
+}
+function closeSearch() {
+  $('vehicle-search').value = '';
+  searchHits = [];
+  searchActive = -1;
+  renderSearch();
+}
+function pickHit(i) {
+  const hit = searchHits[i];
+  if (!hit) return;
+  closeSearch();
+  chooseVehicle(hit.year, hit.make, hit.model);
+}
+$('vehicle-search').addEventListener('input', e => {
+  searchHits = searchVehicles(e.target.value);
+  searchActive = searchHits.length ? 0 : -1;
+  renderSearch();
+});
+$('vehicle-search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!searchHits.length) return;
+    e.preventDefault();
+    searchActive = (searchActive + (e.key === 'ArrowDown' ? 1 : searchHits.length - 1)) % searchHits.length;
+    renderSearch();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    pickHit(searchActive);
+  } else if (e.key === 'Escape') {
+    closeSearch();
+  }
+});
+// mousedown, so the choice lands before the box loses focus.
+$('vehicle-results').addEventListener('mousedown', e => {
+  const item = e.target.closest('[data-hit]');
+  if (!item) return;
+  e.preventDefault();
+  pickHit(Number(item.dataset.hit));
+});
+$('vehicle-search').addEventListener('blur', closeSearch);
 
 /* ---------- Main update ---------- */
 
@@ -714,7 +825,6 @@ function update() {
   renderDealer(res);
   renderReceipt(res);
   renderComparison(all);
-  scheduleHashSave();
 }
 
 // Validation messages, running-cost values and the label saying where each figure came from.
@@ -1417,18 +1527,14 @@ function loadFromHash() {
   }
 }
 
-let hashTimer = null;
-function scheduleHashSave() {
-  clearTimeout(hashTimer);
-  hashTimer = setTimeout(() => {
-    history.replaceState(null, '', `${location.pathname}${location.search}#s=${encodeState()}`);
-  }, 300);
+// A share link is read once and then taken out of the address bar, so a refresh or a return visit
+// starts clean and nothing the buyer types is kept in the address or the browser history.
+function clearHash() {
+  if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
 }
 
 $('share').addEventListener('click', async () => {
-  clearTimeout(hashTimer);
   const url = `${location.origin}${location.pathname}${location.search}#s=${encodeState()}`;
-  history.replaceState(null, '', url);
   const btn = $('share');
   try {
     await navigator.clipboard.writeText(url);
@@ -1450,7 +1556,7 @@ function start() {
 
 $('reset').addEventListener('click', () => {
   state = defaultState();
-  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  clearHash();
   start();
 });
 
@@ -1458,6 +1564,7 @@ window.addEventListener('hashchange', () => {
   const loaded = loadFromHash();
   if (!loaded) return;
   state = loaded;
+  clearHash();
   start();
 });
 
