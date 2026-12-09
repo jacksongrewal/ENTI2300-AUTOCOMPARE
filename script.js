@@ -126,7 +126,6 @@ function defaultState() {
     active: 0,
     horizon: 5,
     income: '',
-    notes: true,
     vehicles: [
       makeVehicle(0, 'New car example', { ...PRESETS['New car example'], quote: 32400 }, { dealer: 'b' }),
       defaultUsedVehicle()
@@ -476,10 +475,9 @@ function renderEstimator() {
   $('ti-use').disabled = !est;
   $('ti-use').textContent = est ? `Use ${money0(est.mid)} as my trade-in` : 'Use this as my trade-in';
   $('ti-result').innerHTML = est
-    ? `<div><span>A dealer might offer</span><strong>${money0(est.dealer[0])} to ${money0(est.dealer[1])}</strong></div>
-       <div><span>Selling it privately</span><strong>${money0(est.privateSale[0])} to ${money0(est.privateSale[1])}</strong></div>
-       <p>Dealers offer less because they resell the vehicle.</p>`
-    : '<p>Enter the price when new, age and odometer.</p>';
+    ? `<div><span>Dealer offer</span><strong>${money0(est.dealer[0])} to ${money0(est.dealer[1])}</strong></div>
+       <div><span>Private sale</span><strong>${money0(est.privateSale[0])} to ${money0(est.privateSale[1])}</strong></div>`
+    : '<p>Enter price, age and odometer</p>';
 }
 
 $('ti-use').addEventListener('click', () => {
@@ -578,15 +576,15 @@ function renderFields(res) {
   });
   const lookup = res.veh.lookup;
   $('assumptions').textContent = res.forecast
-    ? `Forecast assumes ${res.forecast.assumptions.join(' · ')}.`
+    ? res.forecast.assumptions.join(' · ')
     : lookup && !ratingFor(res.veh)
-      ? 'Finish choosing the vehicle to see its forecast.'
-      : 'Choose a vehicle in step 01 to see its forecast.';
+      ? 'Finish choosing the vehicle for a forecast'
+      : '';
   const spec = res.spec;
   $('spec-line').textContent = spec
     ? `Typical for this model: ${specSummary(spec).join(' · ')}`
     : ratingFor(res.veh)
-      ? 'No specifications for this vehicle, so estimates use its vehicle class.'
+      ? 'No specifications for this vehicle'
       : '';
 }
 
@@ -606,20 +604,20 @@ function renderQuoteCheck(res) {
   if (res.invalid.has('price') || res.invalid.has('quote')) { el.className = 'check'; el.innerHTML = ''; return; }
   if (quote === null) {
     el.className = 'check check-idle';
-    el.innerHTML = '<strong>Quote check</strong><p>Enter the dealer\'s quote to check it against the advertised price.</p>';
+    el.innerHTML = '<strong>Quote check · no quote yet</strong>';
     return;
   }
   const gap = quote - price;
   if (gap > 0.005) {
     el.className = 'check check-warn';
-    el.innerHTML = `<strong>⚠ The quote is ${money0(gap)} over the advertised price</strong>
-      <p>Alberta law requires advertised prices to include every fee except GST and financing. Ask the dealer to itemize the difference.</p>`;
+    el.innerHTML = `<strong>⚠ Quote is ${money0(gap)} over the advertised price</strong>
+      <p>Alberta law: advertised prices include every fee except GST and financing.</p>`;
   } else if (gap < -0.005) {
     el.className = 'check check-good';
-    el.innerHTML = `<strong>✓ The quote is ${money0(-gap)} below the advertised price</strong><p>Check that nothing was removed from the vehicle or the warranty.</p>`;
+    el.innerHTML = `<strong>✓ Quote is ${money0(-gap)} below the advertised price</strong>`;
   } else {
     el.className = 'check check-good';
-    el.innerHTML = '<strong>✓ The quote matches the advertised price</strong><p>No added fees, as Alberta\'s all-in pricing law requires.</p>';
+    el.innerHTML = '<strong>✓ Quote matches the advertised price</strong>';
   }
 }
 
@@ -627,7 +625,7 @@ function renderDealer(res) {
   const el = $('dealer-card');
   const d = res.dealer;
   if (!d) {
-    el.innerHTML = '<p class="empty">Choose a seller to see their reputation.</p>';
+    el.innerHTML = '<p class="empty">No seller chosen</p>';
     return;
   }
   if (d.isPrivate) {
@@ -635,11 +633,11 @@ function renderDealer(res) {
         <div><h3>${esc(d.name)}</h3><p class="dealer-kind">${esc(d.kind)}</p></div>
         <span class="verdict verdict-mixed">No track record</span>
       </div>
-      <p class="dealer-line">No reviews and no dealer licence, so all-in pricing rules don't apply.</p>
+      <p class="dealer-line">No reviews · no dealer licence · no all-in pricing rule</p>
       <div class="dealer-lists"><div><h4>Before you buy</h4><ul>
-        <li>Get an independent inspection</li>
-        <li>Run a lien search and history report</li>
-        <li>Usually no GST: set sales tax to 0</li>
+        <li>Independent inspection</li>
+        <li>Lien search and history report</li>
+        <li>Usually no GST</li>
       </ul></div></div>`;
     return;
   }
@@ -660,7 +658,7 @@ function renderDealer(res) {
         ${sources}
       </div>
     </div>
-    <p class="dealer-line"><strong>${d.priceMatch}%</strong> said the final bill matched the advertised price.</p>
+    <p class="dealer-line"><strong>${d.priceMatch}%</strong> paid the advertised price</p>
     <div class="dealer-lists">
       <div><h4>What reviewers praise</h4><ul>${list(d.praise)}</ul></div>
       <div><h4>What to watch for</h4><ul>${list(d.watch)}</ul></div>
@@ -702,8 +700,8 @@ function renderReceipt(res) {
     ${CATEGORIES.slice(1).map(c => line(c.label, money0(c.get(v, r) * M))).join('')}
     <hr class="double">
     ${line('TOTAL REAL COST', money0(p.real), 'r-total')}
-    <p class="r-callout">That's about <strong>${money0(perMonth)} a month</strong>. ${r.payment > 0
-      ? `The loan payment alone is ${money0(r.payment)}.`
+    <p class="r-callout"><strong>${money0(perMonth)} a month</strong>${r.payment > 0
+      ? ` · loan payment alone ${money0(r.payment)}`
       : ''}</p>
     <hr>
     ${line('Out of pocket each month', money0(r.total))}
@@ -736,33 +734,27 @@ function renderInsight(all, valid) {
   const H = years(state.horizon);
   const points = [];
   if (all.length < 2) {
-    el.textContent = 'Add another vehicle to compare.';
+    el.textContent = 'Add a vehicle to compare';
   } else if (valid.length < 2) {
-    el.textContent = 'Fix the highlighted fields to compare.';
+    el.textContent = 'Check the highlighted fields';
   } else {
     const byReal = [...valid].sort((a, b) => a.p.real - b.p.real);
     const cheap = byReal[0], dear = byReal[byReal.length - 1];
     const gap = dear.p.real - cheap.p.real;
     el.textContent = gap < 1
-      ? `Over ${H}, these vehicles really cost about the same.`
-      : `Over ${H}, ${cheap.name} really costs about ${money0(gap)} less than ${dear.name}.`;
+      ? `About the same real cost over ${H}`
+      : valid.length > 2
+        ? `${cheap.name} costs the least over ${H}`
+        : `${cheap.name} costs ${money0(gap)} less over ${H}`;
     const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
     if (gap >= 1 && byMonth[0] !== cheap) {
-      points.push(`${byMonth[0].name} is cheapest month to month, but ${cheap.name} costs less overall.`);
+      points.push(`Lowest monthly cost: ${byMonth[0].name}`);
     }
     const cs = cheap.dealer?.score, ds = dear.dealer?.score;
     if (gap >= 1 && cs && ds && Math.abs(cs - ds) >= 0.3) {
-      points.push(cs > ds
-        ? `${cheap.name} also has the better-rated dealer (${cs.toFixed(1)} vs ${ds.toFixed(1)} out of 5).`
-        : `${dear.name} has the better-rated dealer (${ds.toFixed(1)} vs ${cs.toFixed(1)} out of 5).`);
+      points.push(`Better-rated dealer: ${(cs > ds ? cheap : dear).name} (${Math.max(cs, ds).toFixed(1)} vs ${Math.min(cs, ds).toFixed(1)})`);
     }
   }
-  valid.forEach(x => {
-    if (x.r.addOns > 0.005) points.push(`${x.name}: quote is ${money0(x.r.addOns)} over the advertised price.`);
-    if (x.p.owed > 0.5) points.push(`${x.name}: ${money0(x.p.owed)} still owed after ${H}.`);
-    if (x.share !== null && x.share > BUDGET_SHARE) points.push(`${x.name} takes ${Math.round(x.share * 100)}% of your take-home pay. Aim for under ${BUDGET_SHARE * 100}%.`);
-    if (x.dealer?.isPrivate) points.push(`${x.name}: private sale, so get an inspection first.`);
-  });
   $('insight-points').innerHTML = points.map(t => `<li>${esc(t)}</li>`).join('');
 }
 
@@ -780,6 +772,7 @@ function renderTiles(all, valid) {
       chips.push(`${money0(x.r.total)}/mo out of pocket`);
       if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller · no track record');
       if (x.r.addOns > 0.005) chips.push(`⚠ Quote ${money0(x.r.addOns)} over ad`);
+      if (x.p.owed > 0.5) chips.push(`⚠ ${money0(x.p.owed)} still owed`);
       if (x.share !== null) chips.push(`${x.share > BUDGET_SHARE ? '⚠ ' : ''}${Math.round(x.share * 100)}% of take-home pay`);
     }
     return `<button type="button" class="tile${x.index === state.active ? ' is-active' : ''}" data-index="${x.index}" aria-label="Edit ${esc(x.name)}">
@@ -1018,19 +1011,6 @@ $('income').addEventListener('input', e => {
   update();
 });
 
-/* ---------- Design notes (presentation layer) ---------- */
-
-function applyNotes() {
-  document.body.classList.toggle('notes-on', state.notes);
-  $('notes-toggle').setAttribute('aria-pressed', state.notes);
-  $('notes-toggle').textContent = `Design notes: ${state.notes ? 'on' : 'off'}`;
-}
-$('notes-toggle').addEventListener('click', () => {
-  state.notes = !state.notes;
-  applyNotes();
-  scheduleHashSave();
-});
-
 /* ---------- Share link (state in the URL hash) ---------- */
 
 function encodeState() {
@@ -1038,7 +1018,6 @@ function encodeState() {
     a: state.active,
     h: state.horizon,
     i: state.income,
-    n: state.notes ? 1 : 0,
     v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
@@ -1096,7 +1075,7 @@ function loadFromHash() {
     if (!vehicles.length) return null;
     const horizon = Math.min(10, Math.max(1, Math.round(Number(data.h)) || 5));
     const active = Math.min(vehicles.length - 1, Math.max(0, Math.round(Number(data.a)) || 0));
-    return { active, horizon, income: String(data.i ?? '').slice(0, 20), notes: data.n !== 0, vehicles };
+    return { active, horizon, income: String(data.i ?? '').slice(0, 20), vehicles };
   } catch {
     return null;
   }
@@ -1127,14 +1106,12 @@ $('share').addEventListener('click', async () => {
 function start() {
   $('horizon').value = state.horizon;
   $('income').value = state.income;
-  applyNotes();
   renderEstimator();
   selectVehicle(state.active);
 }
 
 $('reset').addEventListener('click', () => {
-  const notes = state.notes;
-  state = { ...defaultState(), notes };
+  state = defaultState();
   history.replaceState(null, '', `${location.pathname}${location.search}`);
   start();
 });

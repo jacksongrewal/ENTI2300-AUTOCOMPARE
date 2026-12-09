@@ -6,8 +6,6 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 
 > Car buyers who already do their homework need a single, trusted view of a car's total cost of ownership and the dealer's reputation, because the real costs show up after the sale, and without trusted information, any offer could be a lemon.
 
-The page carries a **Design notes** layer (the toggle in the header) that explains, feature by feature, which research finding each part of the prototype answers. Turn it on to present the idea and off to test the page with buyers. The setting is saved in share links.
-
 ## Features and why they exist
 
 | Feature | Research theme it answers |
@@ -35,7 +33,7 @@ Fuel and electricity use is real: it comes from the bundled [vehicle ratings cat
 
 ## Files
 
-- `index.html`: page layout, design notes and the research-to-design section
+- `index.html`: page layout
 - `styles.css`: responsive styling
 - `script.js`: inputs, loan and ownership calculations, sample data, charts and share links
 - `vehicle-data.js`: bundled vehicle ratings catalog
