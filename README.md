@@ -17,8 +17,10 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | **Dealer reputation**: reviews from several sites in one place, price-match rate, what to watch for | Trust: reputation is the signal buyers value most |
 | **Running costs with source labels**: every figure says whether it is a government rating, an estimate from the model's specifications, a broader estimate, an example, or the buyer's own number | Confidence in the numbers |
 | **Side-by-side comparison** of up to three vehicles, cost next to what you get for it, with a plain-language verdict | Buyers research hard and still walk in unsure |
+| **Shop for financing**: compares the deal's loan with up to three other offers by monthly payment and total interest, applies one with "Use", and links to rate comparison pages and nearby credit unions | High stakes: some buyers finance a car they can't afford |
 | **Budget check** and **still owed** on long loans | High stakes: some buyers finance a car they can't afford |
-| **Listing search**: links that open AutoTrader.ca, Kijiji, Facebook Marketplace and Carpages.ca searches for the chosen vehicle in Calgary or Edmonton | Information overload |
+| **Deal lookup**: a search box that opens Kijiji, Facebook Marketplace and web searches for any text, plus AutoTrader.ca and Carpages.ca for the chosen vehicle, in Calgary or Edmonton | Information overload |
+| **Dealership lookup**: type a real dealership's name to open its Google reviews, Facebook page, DealerRater results, BBB profile and AMVIC, then enter the rating you found so it appears on the receipt and in the comparison | Trust |
 | **Cost view**: costs per year by default, or totals over the loan term or a chosen number of years | Hidden costs |
 | **Share links**: the comparison is saved in the page URL | A second opinion before signing |
 
@@ -30,6 +32,7 @@ This is a prototype, so it does not use live data. The following are illustrativ
 - **Resale and trade-in values** come from a simple curve: about 20% of value lost in the first year, then about 13% a year.
 - **Insurance, maintenance, tires and repairs** are budgeting formulas. Where the specifications dataset covers the vehicle they use its power, weight and cylinder count; otherwise they use its vehicle class.
 - **Example vehicles** use round, plausible numbers, not quotes.
+- **Financing offers** start with two sample offers (a bank at 7.49% over 72 months and a credit union at 6.2% over 60 months). They are not real quotes.
 
 Fuel and electricity use is real: it comes from the bundled [vehicle ratings catalog](VEHICLE-DATA.md). Power, weight, cylinders, seats and acceleration are real too, from a [specifications dataset](VEHICLE-DATA.md#vehicle-specifications-dataset) that covers about 62% of the catalog up to model year 2020. That dataset has no prices.
 
@@ -67,7 +70,7 @@ Configure GitHub Pages to deploy from your main branch and the root folder.
 - Registration and licensing fees are not modelled.
 - Repair and tire reserves are budgeting amounts; actual spending varies.
 - The budget check uses a common rule of thumb: all car costs under about 20% of take-home pay.
-- Listing links open the listing sites' own search pages in a new tab. The site does not load or store listings. Catalog model names are simplified for the search ("Civic Sedan" becomes "Civic"), so some models may need the search adjusted on the listing site.
+- Deal and dealership links open the other sites' own search pages in a new tab. The site does not load or store listings or reviews; a looked-up dealership's rating is typed in by the buyer. Catalog model names are simplified for the search ("Civic Sedan" becomes "Civic"), so some models may need the search adjusted on the listing site.
 - Calculations run in the browser. There is no database; entered values are kept only in the page URL.
 
 ## Quick check

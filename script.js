@@ -122,10 +122,22 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 function makeVehicle(slot, name, values, extra = {}) {
   const v = {};
   FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? (id === 'quote' ? '' : 0)); });
-  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', ...extra };
+  // dealer 'x' is a real dealership the buyer looked up: dealerName and dealerScore hold what they found.
+  // search is the buyer's own text for the deal lookup; empty means "use the chosen vehicle".
+  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', dealerName: '', dealerScore: '', search: '', ...extra };
 }
 
 // The opening comparison tells the story: the quote that grew at signing versus the trusted dealer.
+// Financing offers to compare with the deal's own loan. The first two are sample offers; the third is blank.
+const OFFER_COUNT = 3;
+function defaultOffers() {
+  return [
+    { name: 'Sample bank', rate: '7.49', term: '72' },
+    { name: 'Sample credit union', rate: '6.2', term: '60' },
+    { name: '', rate: '', term: '' }
+  ];
+}
+
 function defaultState() {
   return {
     active: 0,
@@ -133,6 +145,7 @@ function defaultState() {
     view: 'year',
     city: 'calgary',
     income: '',
+    offers: defaultOffers(),
     vehicles: [
       makeVehicle(0, 'New car example', { ...PRESETS['New car example'], quote: 32400 }, { dealer: 'b' }),
       defaultUsedVehicle()
@@ -161,6 +174,16 @@ const viewPhrase = () => (perYear() ? 'per year' : state.view === 'term' ? 'over
 
 function activeVehicle() { return state.vehicles[state.active]; }
 function vehicleName(veh) { return veh.name.trim() || `Vehicle ${VEHICLE_LETTERS[veh.slot]}`; }
+// The seller for a vehicle: a sample dealer, a private seller, or a dealership the buyer looked up.
+function dealerFor(veh) {
+  if (veh.dealer !== 'x') return DEALERS[veh.dealer] || null;
+  const n = Number(veh.dealerScore);
+  const score = veh.dealerScore.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 5 ? n : null;
+  return {
+    name: veh.dealerName.trim() || 'Dealership', kind: 'Looked up by you', custom: true, score,
+    verdict: score === null ? null : score >= 4.2 ? 'strong' : score >= 3 ? 'mixed' : 'caution'
+  };
+}
 function ratingFor(veh) { return veh.lookup ? catalog[veh.lookup.year]?.[veh.lookup.index] : undefined; }
 // Specifications for the chosen vehicle, or null when the specifications dataset has no match for it.
 function specFor(veh) {
@@ -211,15 +234,21 @@ function parseVehicle(veh) {
   return { ok: invalid.size === 0, values, invalid, sources, forecast };
 }
 
+// Fixed-rate monthly payment for an amount financed at a yearly rate (%) over a term in months.
+function loanPayment(financed, ratePct, term) {
+  const rate = ratePct / 1200;
+  return financed === 0 ? 0
+    : rate === 0 ? financed / term
+    : financed * rate / (-Math.expm1(-term * Math.log1p(rate)));
+}
+
 // Monthly figures. GST applies after the trade-in is subtracted; financing uses the quote when there is one.
 function estimate(v) {
   const base = v.quote ?? v.price;
   const tax = Math.max(0, base - v.tradeIn) * v.taxRate / 100;
   const financed = Math.max(0, base + tax - v.downPayment - v.tradeIn);
   const rate = v.interestRate / 1200;
-  const payment = financed === 0 ? 0
-    : rate === 0 ? financed / v.loanTerm
-    : financed * rate / (-Math.expm1(-v.loanTerm * Math.log1p(rate)));
+  const payment = loanPayment(financed, v.interestRate, v.loanTerm);
   const running = OWNERSHIP_IDS.reduce((sum, id) => sum + v[id], 0);
   const interest = payment * v.loanTerm - financed;
   return { base, addOns: base - v.price, tax, financed, rate, payment, running, interest, total: payment + running };
@@ -306,7 +335,7 @@ function results() {
       // The headline figure: real cost averaged per year, or the total for the period.
       shown: p ? (perYear() ? p.real * 12 / M : p.real) : null,
       spec: specFor(veh),
-      dealer: DEALERS[veh.dealer] || null,
+      dealer: dealerFor(veh),
       share: r && income > 0 ? r.total / income : null
     };
   });
@@ -361,7 +390,10 @@ $('add-vehicle').addEventListener('click', () => {
     manual: [...current.manual],
     lookup: current.lookup && { ...current.lookup },
     distance: current.distance,
-    dealer: current.dealer
+    dealer: current.dealer,
+    dealerName: current.dealerName,
+    dealerScore: current.dealerScore,
+    search: current.search
   });
   state.vehicles.push(copy);
   selectVehicle(state.vehicles.length - 1);
@@ -397,7 +429,7 @@ $('cost-rows').innerHTML = OWNERSHIP.map(([id, label]) => `<div class="cost-row"
     <span class="field-error" id="${id}-error"></span>
   </div>`).join('');
 $('preset').insertAdjacentHTML('beforeend', Object.keys(PRESETS).map(name => `<option>${esc(name)}</option>`).join(''));
-$('dealer').replaceChildren(new Option('Not chosen yet', ''), ...Object.entries(DEALERS).map(([key, d]) => new Option(`${d.name} · ${d.kind}`, key)));
+$('dealer').replaceChildren(new Option('Not chosen yet', ''), new Option('Look up a real dealership…', 'x'), ...Object.entries(DEALERS).map(([key, d]) => new Option(`${d.name} · ${d.kind}`, key)));
 
 function renderForm() {
   const veh = activeVehicle();
@@ -405,6 +437,9 @@ function renderForm() {
   [...DEAL_IDS, 'age'].forEach(id => { $(id).value = veh.values[id]; });
   $('distance').value = veh.distance;
   $('dealer').value = veh.dealer;
+  $('dealer-name').value = veh.dealerName;
+  $('dealer-score').value = veh.dealerScore;
+  $('listing-query').value = veh.search || vehicleQuery(veh);
   const rating = ratingFor(veh);
   $('year').value = veh.lookup?.year || '';
   renderLookup(rating?.[0] ?? veh.lookup?.make, rating?.[1] ?? veh.lookup?.model, veh.lookup?.index ?? (veh.lookup ? '' : undefined));
@@ -426,8 +461,19 @@ $('calculator').addEventListener('input', e => {
     veh.values[id] = e.target.value;
   } else if (id === 'distance') {
     veh.distance = e.target.value;
+  } else if (id === 'dealer-name') {
+    veh.dealerName = e.target.value;
+  } else if (id === 'dealer-score') {
+    veh.dealerScore = e.target.value;
+  } else if (id === 'listing-query') {
+    veh.search = e.target.value.trim() === vehicleQuery(veh) ? '' : e.target.value;
   } else if (id.startsWith('ti-')) {
     renderEstimator();
+    return;
+  } else if (e.target.dataset.offer) {
+    state.offers[Number(e.target.dataset.offer)][e.target.dataset.field] = e.target.value;
+    renderFinancing(results()[state.active]);
+    scheduleHashSave();
     return;
   } else {
     return;
@@ -471,6 +517,81 @@ function fieldMessage(id) {
   if (id === 'age') return 'Enter an age from 0 to 60 years.';
   return 'Enter an amount of 0 or more.';
 }
+
+/* ---------- Shop for financing ---------- */
+
+// One row for the deal's own loan, then an editable row per offer. Built once so typing keeps its focus.
+$('fin-rows').innerHTML = `<tr class="fin-deal"><th scope="row">This deal</th><td id="fin-deal-rate"></td><td id="fin-deal-term"></td>
+    <td id="fin-pay-deal"></td><td id="fin-int-deal"></td><td></td></tr>` +
+  Array.from({ length: OFFER_COUNT }, (_, i) => `<tr>
+    <th scope="row"><input type="text" maxlength="30" autocomplete="off" placeholder="Add an offer" aria-label="Lender ${i + 1}" data-offer="${i}" data-field="name"></th>
+    <td><input type="number" inputmode="decimal" min="0" max="100" step="0.01" aria-label="Rate for lender ${i + 1}" data-offer="${i}" data-field="rate"></td>
+    <td><input type="number" inputmode="numeric" min="1" max="600" step="1" aria-label="Term for lender ${i + 1}" data-offer="${i}" data-field="term"></td>
+    <td id="fin-pay-${i}"></td><td id="fin-int-${i}"></td>
+    <td><button type="button" class="link-btn" data-use="${i}">Use</button></td>
+  </tr>`).join('');
+
+function fillOffers() {
+  document.querySelectorAll('#fin-rows input').forEach(input => {
+    input.value = state.offers[Number(input.dataset.offer)][input.dataset.field];
+  });
+}
+
+// An offer's rate and term as numbers, or null while it is blank or out of range.
+function offerTerms(offer) {
+  const rate = Number(offer.rate), term = Number(offer.term);
+  const ok = offer.rate.trim() !== '' && offer.term.trim() !== '' && Number.isFinite(rate) && rate >= 0 && rate <= 100
+    && Number.isInteger(term) && term >= 1 && term <= 600;
+  return ok ? { rate, term } : null;
+}
+
+function renderFinancing(res) {
+  const city = CITIES[state.city].name;
+  const q = encodeURIComponent;
+  $('fin-links').innerHTML = linkRow([
+    ['Finder: Alberta car loans', 'https://www.finder.com/ca/car-loans/car-loans-alberta'],
+    ['Ratehub: car loans', 'https://www.ratehub.ca/loans/best-car-loans'],
+    ['ATB: car loans in Alberta', 'https://www.atb.com/personal/good-advice/credit-and-debt/navigating-car-loans-in-alberta/'],
+    [`Credit unions near ${city}`, `https://www.google.com/maps/search/?api=1&query=${q(`credit union ${city} AB`)}`],
+    ['Web search', `https://www.google.com/search?q=${q(`car loan rates ${city}`)}`]
+  ]);
+  const financed = res.r ? res.r.financed : null;
+  $('fin-amount').textContent = financed === null ? 'Check the highlighted fields' : `Financing ${money0(financed)}`;
+  $('fin-deal-rate').textContent = res.r ? `${plain(res.v.interestRate)}%` : '—';
+  $('fin-deal-term').textContent = res.r ? res.v.loanTerm : '—';
+  // Each row: the deal's own loan first, then the offers.
+  const rows = [{ key: 'deal', terms: res.r ? { rate: res.v.interestRate, term: res.v.loanTerm } : null },
+    ...state.offers.map((offer, i) => ({ key: i, terms: offerTerms(offer) }))];
+  rows.forEach(row => {
+    if (financed === null || !row.terms) return;
+    row.payment = loanPayment(financed, row.terms.rate, row.terms.term);
+    row.interest = row.payment * row.terms.term - financed;
+  });
+  const priced = rows.filter(row => row.interest !== undefined);
+  const least = priced.length > 1 ? Math.min(...priced.map(row => row.interest)) : null;
+  rows.forEach(row => {
+    const shown = row.interest !== undefined;
+    $(`fin-pay-${row.key}`).textContent = shown ? money0(row.payment) : '—';
+    const best = shown && least !== null && row.interest - least < 0.5 && priced.some(other => other.interest - least >= 0.5);
+    $(`fin-int-${row.key}`).innerHTML = shown ? money0(row.interest) + (best ? ' <span class="best">✓ least</span>' : '') : '—';
+    const use = document.querySelector(`[data-use="${row.key}"]`);
+    if (use) use.disabled = !row.terms;
+  });
+}
+
+// "Use" puts an offer's rate and term into the deal.
+$('fin-rows').addEventListener('click', e => {
+  const i = e.target.dataset?.use;
+  if (i === undefined) return;
+  const terms = offerTerms(state.offers[Number(i)]);
+  if (!terms) return;
+  const veh = activeVehicle();
+  veh.values.interestRate = String(terms.rate);
+  veh.values.loanTerm = String(terms.term);
+  $('interestRate').value = veh.values.interestRate;
+  $('loanTerm').value = veh.values.loanTerm;
+  update();
+});
 
 /* ---------- Trade-in estimator (sample curve) ---------- */
 
@@ -544,6 +665,7 @@ for (const id of ['year', 'make', 'model', 'configuration']) {
     const year = $('year').value;
     const index = $('configuration').value;
     veh.lookup = year ? { year, make: $('make').value, model: $('model').value, index: index === '' ? null : Number(index) } : null;
+    veh.search = '';
     if (id === 'year' && year) {
       veh.values.age = String(Math.max(0, new Date().getFullYear() - Number(year)));
       $('age').value = veh.values.age;
@@ -565,6 +687,7 @@ function update() {
   const res = all[state.active];
   renderFields(res);
   renderListings(res);
+  renderFinancing(res);
   renderQuoteCheck(res);
   renderDealer(res);
   renderReceipt(res);
@@ -614,26 +737,65 @@ const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+
 
 // Search links for the chosen vehicle on listing sites. These open the sites' own search pages;
 // the prototype does not load or store any listings itself.
-function listingLinks(year, make, model, cityKey) {
+// The search text for the chosen catalog vehicle, such as "2019 Honda Civic"; empty when none is chosen.
+function vehicleQuery(veh) {
+  const rating = ratingFor(veh);
+  return rating ? `${veh.lookup.year} ${rating[0]} ${listingModel(rating[1])}` : '';
+}
+
+// Keyword searches work for any text. AutoTrader.ca and Carpages.ca need a make and model in the
+// address, so they are offered only when the search is the chosen catalog vehicle.
+function listingLinks(veh, cityKey) {
   const city = CITIES[cityKey];
-  const base = listingModel(model);
-  const query = `${year} ${make} ${base}`;
-  const modelSlug = slug(base.replace(/\b(Hybrid|Plug-in)\b/gi, ''));
-  return [
-    ['AutoTrader.ca', `https://www.autotrader.ca/cars/${slug(make)}/${modelSlug}/ab/${cityKey}/?yRng=${year}%2C${year}`],
+  const query = veh.search.trim() || vehicleQuery(veh);
+  if (!query) return [];
+  const q = encodeURIComponent;
+  const links = [
     ['Kijiji', `https://www.kijiji.ca/b-cars-trucks/${cityKey}/${slug(query)}/k0c174${city.kijiji}`],
-    ['Facebook Marketplace', `https://www.facebook.com/marketplace/${cityKey}/search/?query=${encodeURIComponent(query)}`],
-    ['Carpages.ca', `https://www.carpages.ca/used-cars/alberta/${cityKey}/${slug(make)}/${modelSlug}/`],
-    ['Web search', `https://www.google.com/search?q=${encodeURIComponent(`${query} for sale ${city.name}`)}`]
+    ['Facebook Marketplace', `https://www.facebook.com/marketplace/${cityKey}/search/?query=${q(query)}`],
+    ['Web search', `https://www.google.com/search?q=${q(`${query} for sale ${city.name}`)}`]
+  ];
+  if (!veh.search.trim()) {
+    const rating = ratingFor(veh);
+    const year = veh.lookup.year;
+    const path = `${slug(rating[0])}/${slug(listingModel(rating[1]).replace(/\b(Hybrid|Plug-in)\b/gi, ''))}`;
+    links.unshift(['AutoTrader.ca', `https://www.autotrader.ca/cars/${path}/ab/${cityKey}/?yRng=${year}%2C${year}`]);
+    links.splice(3, 0, ['Carpages.ca', `https://www.carpages.ca/used-cars/alberta/${cityKey}/${path}/`]);
+  }
+  return links;
+}
+
+// Review and licence searches for a dealership by name, or nearby dealers when no name is typed.
+function dealerLinks(name, make, cityKey) {
+  const city = CITIES[cityKey].name;
+  const q = encodeURIComponent;
+  const amvic = ['AMVIC licence check', 'https://www.amvic.org/'];
+  if (!name) return [[`${make || 'Car'} dealers near ${city}`, `https://www.google.com/maps/search/?api=1&query=${q(`${make || 'car'} dealership ${city} AB`)}`], amvic];
+  return [
+    ['Google reviews', `https://www.google.com/maps/search/?api=1&query=${q(`${name} ${city} AB`)}`],
+    ['Facebook', `https://www.facebook.com/search/pages/?q=${q(`${name} ${city}`)}`],
+    ['DealerRater (web search)', `https://www.google.com/search?q=${q(`${name} ${city} DealerRater reviews`)}`],
+    ['BBB', `https://www.bbb.org/search?find_text=${q(name)}&find_loc=${q(`${city}, AB`)}&find_country=CAN`],
+    amvic
   ];
 }
 
+const linkRow = links => links.map(([site, url]) =>
+  `<a class="listing-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(site)} ↗</a>`).join('');
+
 function renderListings(res) {
-  const rating = ratingFor(res.veh);
-  $('listing-links').innerHTML = rating
-    ? listingLinks(res.veh.lookup.year, rating[0], rating[1], state.city).map(([site, url]) =>
-      `<a class="listing-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${site} ↗</a>`).join('')
-    : '<p class="empty">Choose a vehicle to search listings</p>';
+  const veh = res.veh;
+  const input = $('listing-query');
+  if (document.activeElement !== input) input.value = veh.search || vehicleQuery(veh);
+  $('listing-links').innerHTML = linkRow(listingLinks(veh, state.city)) || '<p class="empty">Type a vehicle, or choose one above</p>';
+
+  const custom = veh.dealer === 'x';
+  $('dealer-lookup').hidden = !custom;
+  if (!custom) return;
+  const badScore = veh.dealerScore.trim() !== '' && res.dealer.score === null;
+  $('dealer-score').setAttribute('aria-invalid', badScore);
+  $('dealer-score-error').textContent = badScore ? 'Enter a rating from 0 to 5.' : '';
+  $('dealer-links').innerHTML = linkRow(dealerLinks(veh.dealerName.trim(), ratingFor(veh)?.[0], state.city));
 }
 
 function specSummary(spec) {
@@ -674,6 +836,15 @@ function renderDealer(res) {
   const d = res.dealer;
   if (!d) {
     el.innerHTML = '<p class="empty">No seller chosen</p>';
+    return;
+  }
+  if (d.custom) {
+    el.innerHTML = `<div class="dealer-head">
+        <div><h3>${esc(d.name)}</h3><p class="dealer-kind">${esc(d.kind)}</p></div>
+        <span class="verdict verdict-${d.verdict || 'mixed'}">${d.verdict ? VERDICTS[d.verdict] : 'No rating yet'}</span>
+      </div>
+      ${d.score === null ? '' : `<div class="dealer-score"><div class="score"><strong>${d.score.toFixed(1)}</strong><span>out of 5</span></div>
+        <div class="score-detail"><p>Rating entered by you</p></div></div>`}`;
     return;
   }
   if (d.isPrivate) {
@@ -818,7 +989,7 @@ function renderTiles(all, valid) {
       else if (Math.abs(x.shown - best.shown) < 1) sub = valid.every(y => Math.abs(y.shown - best.shown) < 1) ? 'Same real cost as the others' : '✓ Lowest real cost';
       else sub = `+${money0(x.shown - best.shown)} vs ${esc(best.name)}`;
       chips.push(`${money0(x.r.total)}/mo out of pocket`);
-      if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller · no track record');
+      if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : x.dealer.isPrivate ? 'Private seller · no track record' : 'Dealer · no rating yet');
       if (x.r.addOns > 0.005) chips.push(`⚠ Quote ${money0(x.r.addOns)} over ad`);
       if (x.p.owed > 0.5) chips.push(`⚠ ${money0(x.p.owed)} still owed`);
       if (x.share !== null) chips.push(`${x.share > BUDGET_SHARE ? '⚠ ' : ''}${Math.round(x.share * 100)}% of take-home pay`);
@@ -1011,11 +1182,11 @@ function hideTip() { $('tooltip').hidden = true; }
 function renderTable(all, valid) {
   const H = state.view === 'term' ? 'the loan term' : years(state.horizon);
   const cell = (x, fn) => (x.r ? fn(x) : '—');
-  const dealerCell = x => (!x.dealer ? 'Not chosen' : x.dealer.score ? `${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller');
+  const dealerCell = x => (!x.dealer ? 'Not chosen' : x.dealer.score ? `${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : x.dealer.isPrivate ? 'Private seller' : 'No rating yet');
   const metrics = [
     { label: 'Advertised price', fn: x => money0(x.v.price), field: 'price' },
     { label: "Dealer's quote", fn: x => (x.v.quote === null ? 'Not quoted yet' : money0(x.v.quote) + (x.r.addOns > 0.005 ? ` <span class="warn">⚠ +${money0(x.r.addOns)}</span>` : '')) },
-    { label: 'Dealer reputation (sample)', fn: dealerCell, always: true },
+    { label: 'Dealer reputation', fn: dealerCell, always: true },
     { label: 'Amount financed', fn: x => money0(x.r.financed) },
     { label: 'Loan term', fn: x => `${x.v.loanTerm} months`, field: 'loanTerm' },
     { label: 'Monthly loan payment', fn: x => money(x.r.payment) },
@@ -1071,10 +1242,11 @@ $('years').addEventListener('input', e => {
   update();
 });
 $('years').addEventListener('blur', e => { e.target.value = state.horizon; });
-$('city').addEventListener('change', e => {
+document.querySelectorAll('.city-select').forEach(el => el.addEventListener('change', e => {
   state.city = e.target.value;
+  document.querySelectorAll('.city-select').forEach(other => { other.value = state.city; });
   update();
-});
+}));
 
 $('horizon').addEventListener('input', e => {
   state.horizon = Number(e.target.value);
@@ -1095,8 +1267,9 @@ function encodeState() {
     h: state.horizon,
     vw: state.view,
     c: state.city,
+    o: state.offers.map(offer => [offer.name, offer.rate, offer.term]),
     i: state.income,
-    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer }))
+    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer, dn: veh.dealerName, ds: veh.dealerScore, q: veh.search }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1147,7 +1320,10 @@ function loadFromHash() {
         manual: Array.isArray(v.m) ? v.m.filter(id => OWNERSHIP_IDS.includes(id)) : [],
         lookup,
         distance: String(v.d ?? DISTANCE_DEFAULT).slice(0, 20),
-        dealer: Object.hasOwn(DEALERS, v.dl) ? v.dl : ''
+        dealer: v.dl === 'x' || Object.hasOwn(DEALERS, v.dl) ? v.dl : '',
+        dealerName: String(v.dn ?? '').slice(0, 60),
+        dealerScore: String(v.ds ?? '').slice(0, 6),
+        search: String(v.q ?? '').slice(0, 80)
       };
     });
     if (!vehicles.length) return null;
@@ -1155,7 +1331,13 @@ function loadFromHash() {
     const active = Math.min(vehicles.length - 1, Math.max(0, Math.round(Number(data.a)) || 0));
     const view = ['year', 'term', 'custom'].includes(data.vw) ? data.vw : 'year';
     const city = Object.hasOwn(CITIES, data.c) ? data.c : 'calgary';
-    return { active, horizon, view, city, income: String(data.i ?? '').slice(0, 20), vehicles };
+    const offers = Array.isArray(data.o)
+      ? Array.from({ length: OFFER_COUNT }, (_, i) => {
+        const [name, rate, term] = Array.isArray(data.o[i]) ? data.o[i] : [];
+        return { name: String(name ?? '').slice(0, 30), rate: String(rate ?? '').slice(0, 8), term: String(term ?? '').slice(0, 4) };
+      })
+      : defaultOffers();
+    return { active, horizon, view, city, offers, income: String(data.i ?? '').slice(0, 20), vehicles };
   } catch {
     return null;
   }
@@ -1185,8 +1367,9 @@ $('share').addEventListener('click', async () => {
 
 function start() {
   applyView();
-  $('city').value = state.city;
+  document.querySelectorAll('.city-select').forEach(el => { el.value = state.city; });
   $('income').value = state.income;
+  fillOffers();
   renderEstimator();
   selectVehicle(state.active);
 }

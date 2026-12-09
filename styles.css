@@ -545,7 +545,8 @@ input[aria-invalid="true"] {
 .line-chart .hit { fill: transparent; cursor: crosshair; }
 
 /* Table */
-.table-wrap { overflow-x: auto; margin-top: 14px; }
+/* position: relative keeps visually hidden header text inside the scrolling area. */
+.table-wrap { position: relative; overflow-x: auto; margin-top: 14px; }
 table {
   width: 100%;
   border-collapse: collapse;
@@ -628,6 +629,20 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 .estimate-out strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .estimate-out p { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .estimator .hint { margin-top: 12px; }
+/* Shop for financing */
+/* Grid columns may shrink below their content, so a wide table scrolls inside its own wrapper. */
+.layout > * { min-width: 0; }
+.fin-amount { margin: 0 0 4px; font-size: 14px; font-weight: bold; }
+.fin-table th, .fin-table td { padding: 8px 4px; }
+.fin-table thead th { text-align: right; white-space: nowrap; min-width: 0; }
+.fin-table thead th:first-child { text-align: left; }
+.fin-table tbody th { color: var(--ink); font-weight: bold; min-width: 120px; }
+.fin-table .best { display: block; margin: 0; }
+.fin-table input { padding: 8px; min-width: 60px; }
+.fin-table td:nth-child(2), .fin-table td:nth-child(3) { width: 76px; }
+.fin-table td input { text-align: right; }
+.fin-table .link-btn { font-size: 13px; }
+.fin-search { margin-top: 16px; }
 
 /* Dealer reputation */
 .dealer-card { margin-top: 18px; }
@@ -697,9 +712,11 @@ h4 { font-size: 13px; margin: 0 0 6px; }
 .view-control label { font-weight: normal; font-size: 13px; color: var(--ink-2); }
 .view-control select { padding: 9px 10px; }
 .listings { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.listings-head { display: flex; align-items: center; gap: 10px; }
-.listings-head label { margin: 0; }
-.listings-head select { width: auto; padding: 6px 10px; }
+.listings[hidden] { display: none; }
+.search-row { display: flex; align-items: center; gap: 10px; }
+.search-row span { flex: none; font-size: 13px; color: var(--ink-2); }
+.search-row select { flex: none; width: auto; }
+.listings .grid + .search-row { margin-top: 16px; }
 .listing-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .listing-links .empty { margin: 0; font-size: 13px; }
 .listing-link { padding: 7px 12px; border: 1px solid var(--field); border-radius: 30px; background: #ffffff; color: var(--ink); font-size: 13px; font-weight: bold; text-decoration: none; }

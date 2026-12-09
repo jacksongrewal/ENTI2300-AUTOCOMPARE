@@ -68,9 +68,11 @@
         <p class="hint">Fuel ratings: <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">Natural Resources Canada</a></p>
         <p class="spec-line" id="spec-line"></p>
         <div class="listings">
-          <div class="listings-head">
-            <label for="city">Find listings near</label>
-            <select id="city">
+          <label for="listing-query">Look up deals</label>
+          <div class="search-row">
+            <input id="listing-query" type="search" maxlength="80" autocomplete="off" placeholder="e.g. 2019 Honda Civic">
+            <span>near</span>
+            <select id="city" class="city-select" aria-label="City for listings">
               <option value="calgary">Calgary</option>
               <option value="edmonton">Edmonton</option>
             </select>
@@ -105,6 +107,29 @@
           <p class="hint">Sample estimate</p>
         </details>
 
+        <details class="estimator" id="financing">
+          <summary>Shop for financing</summary>
+          <p class="fin-amount" id="fin-amount"></p>
+          <div class="table-wrap">
+            <table class="fin-table">
+              <thead><tr>
+                <th scope="col">Lender</th><th scope="col">Rate %</th><th scope="col">Months</th>
+                <th scope="col">Monthly</th><th scope="col">Interest</th><th scope="col"><span class="sr-only">Apply</span></th>
+              </tr></thead>
+              <tbody id="fin-rows"></tbody>
+            </table>
+          </div>
+          <p class="hint">Sample offers</p>
+          <div class="search-row fin-search">
+            <span>Look up rates near</span>
+            <select id="city-3" class="city-select" aria-label="City for lenders">
+              <option value="calgary">Calgary</option>
+              <option value="edmonton">Edmonton</option>
+            </select>
+          </div>
+          <div class="listing-links" id="fin-links"></div>
+        </details>
+
       </section>
 
       <section class="card">
@@ -115,6 +140,27 @@
             <label for="dealer">Dealer or seller</label>
             <select id="dealer"></select>
           </div>
+        </div>
+        <div class="listings" id="dealer-lookup" hidden>
+          <div class="grid">
+            <div>
+              <label for="dealer-name">Dealership name</label>
+              <input id="dealer-name" type="search" maxlength="60" autocomplete="off" placeholder="Name of a real dealership">
+            </div>
+            <div class="field">
+              <label for="dealer-score">Rating you found (out of 5)</label>
+              <input id="dealer-score" type="number" inputmode="decimal" min="0" max="5" step="0.1" aria-describedby="dealer-score-error">
+              <span class="field-error" id="dealer-score-error"></span>
+            </div>
+          </div>
+          <div class="search-row">
+            <span>Look up near</span>
+            <select id="city-2" class="city-select" aria-label="City for dealerships">
+              <option value="calgary">Calgary</option>
+              <option value="edmonton">Edmonton</option>
+            </select>
+          </div>
+          <div class="listing-links" id="dealer-links"></div>
         </div>
         <div id="dealer-card" class="dealer-card"></div>
       </section>
