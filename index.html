@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="See what a car will really cost over the years you own it, and whether the dealer selling it has earned your trust. A design thinking prototype.">
+<meta name="description" content="What a car will really cost, and whether the dealer has earned your trust, in one view. A design thinking prototype.">
 <title>Beyond the Sticker Price</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -19,18 +19,18 @@
 <main>
   <p class="step">KNOW BEFORE YOU SIGN</p>
   <h1>See the receipt<br><span>before you sign.</span></h1>
-  <p class="intro">You've done the homework. This puts it in one view: what a car will really cost over the years you own it, and whether the dealer selling it has earned your trust.</p>
+  <p class="intro">What a car will really cost, and whether the dealer has earned your trust, in one view.</p>
 
   <div class="design-note" role="note">
     <span class="dn-tag">Design note · The problem</span>
-    <p><strong>Car buyers who already do their homework need a single, trusted view of a car's total cost of ownership and the dealer's reputation.</strong> Our research found buyers compare dozens of dealer sites and still walk in unsure, so this prototype adds confidence instead of more listings. Notes like this one explain why each feature is here. Turn them off in the header to see the page as a buyer would.</p>
+    <p><strong>Buyers do their homework and still walk in unsure.</strong> They need one trusted view of a car's real cost and the dealer's reputation.</p>
   </div>
 
   <div class="vehicle-bar">
     <div class="tabs" role="tablist" aria-label="Vehicles" id="tabs"></div>
     <button type="button" class="btn-ghost" id="add-vehicle">+ Add vehicle</button>
   </div>
-  <p class="hint tabs-hint" id="tabs-hint">A new vehicle starts as a copy of the one you're viewing, so you only change what's different.</p>
+  <p class="hint tabs-hint" id="tabs-hint">A new vehicle starts as a copy of this one.</p>
 
   <div class="layout">
     <form id="calculator" role="tabpanel" aria-labelledby="" novalidate>
@@ -46,11 +46,11 @@
         </div>
         <div class="grid sub-grid">
           <div>
-            <label for="vehicle-name">Name for this option</label>
+            <label for="vehicle-name">Name</label>
             <input id="vehicle-name" type="text" maxlength="40" autocomplete="off">
           </div>
           <div>
-            <label for="preset">Or start from an example</label>
+            <label for="preset">Start from an example</label>
             <select id="preset">
               <option value="">Choose an example…</option>
             </select>
@@ -61,16 +61,16 @@
             <span class="field-error" id="age-error"></span>
           </div>
           <div class="field">
-            <label for="distance">Distance you drive a year (km)</label>
+            <label for="distance">Distance per year (km)</label>
             <input id="distance" type="number" inputmode="numeric" min="0" step="1" aria-describedby="distance-error">
             <span class="field-error" id="distance-error"></span>
           </div>
         </div>
-        <p class="hint">Fuel and charging use <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">Natural Resources Canada ratings</a> for the vehicle you choose. Age sets how fast the vehicle loses value.</p>
+        <p class="hint">Fuel and charging use <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">Natural Resources Canada ratings</a>.</p>
         <p class="spec-line" id="spec-line"></p>
         <div class="design-note" role="note">
-          <span class="dn-tag">Design note · Information overload</span>
-          <p>Buyers told us they search dozens of dealership websites. One lookup replaces that search, and the fuel figure comes from a public government source, so it is a number buyers can trust without taking a seller's word for it.</p>
+          <span class="dn-tag">Design note · Info overload</span>
+          <p>One lookup replaces dozens of dealer websites. Fuel figures come from a government source, not a seller.</p>
         </div>
       </section>
 
@@ -81,10 +81,10 @@
         <div class="check" id="quote-check" role="status"></div>
 
         <details class="estimator" id="estimator">
-          <summary>Not sure what your trade-in is worth? Estimate it</summary>
+          <summary>Estimate your trade-in</summary>
           <div class="grid estimator-grid">
-            <div><label for="ti-new">Its price when new ($)</label><input id="ti-new" type="number" inputmode="decimal" min="0" step="100" value="28000"></div>
-            <div><label for="ti-age">Its age (years)</label><input id="ti-age" type="number" inputmode="numeric" min="0" step="1" value="6"></div>
+            <div><label for="ti-new">Price when new ($)</label><input id="ti-new" type="number" inputmode="decimal" min="0" step="100" value="28000"></div>
+            <div><label for="ti-age">Age (years)</label><input id="ti-age" type="number" inputmode="numeric" min="0" step="1" value="6"></div>
             <div><label for="ti-km">Odometer (km)</label><input id="ti-km" type="number" inputmode="numeric" min="0" step="1000" value="110000"></div>
             <div><label for="ti-condition">Condition</label>
               <select id="ti-condition">
@@ -97,13 +97,13 @@
           </div>
           <div class="estimate-out" id="ti-result" aria-live="polite"></div>
           <button type="button" class="btn-solid" id="ti-use">Use this as my trade-in</button>
-          <p class="hint">Sample estimate from an illustrative depreciation curve. The full product would use current market listings.</p>
+          <p class="hint">Sample estimate. The full product would use market listings.</p>
         </details>
 
-        <p class="hint">At a dealer, GST is charged on the price after your trade-in is subtracted. Financing uses the dealer's quote when you enter one. Example values are illustrative, not quotes.</p>
+        <p class="hint">GST applies after the trade-in. Example values are illustrative.</p>
         <div class="design-note" role="note">
           <span class="dn-tag">Design note · Dealer add-ons and trade-ins</span>
-          <p>In a CBC secret-shopper test, an Edmonton dealership quoted more than $8,000 over its advertised price (CBC News, 2023), even though Alberta law already requires all-in advertised prices. The quote check hands buyers that rule at the moment they need it. The trade-in estimator answers a direct survey request: buyers said trade-ins are hard to value and asked to see the number.</p>
+          <p>One dealer quoted $8,000+ over its advertised price (CBC News, 2023). The quote check catches that. Buyers also asked to see their trade-in value.</p>
         </div>
       </section>
 
@@ -119,30 +119,30 @@
         <div id="dealer-card" class="dealer-card"></div>
         <div class="design-note" role="note">
           <span class="dn-tag">Design note · Trust</span>
-          <p>Buyers told us a dealer's reputation matters most, and survey respondents asked for every dealer review in one place. Akerlof (1970) explains why: when sellers know more than buyers, buyers distrust every offer. Putting reputation beside the cost gives buyers the trust signal they are missing. The dealers here are fictional sample data.</p>
+          <p>Buyers value a dealer's reputation most. When sellers know more, buyers distrust every offer (Akerlof, 1970).</p>
         </div>
       </section>
 
       <section class="card">
         <p class="step">04 / AFTER THE SALE</p>
-        <h2>What it costs to run each month</h2>
+        <h2>Running costs each month</h2>
         <div id="cost-rows" class="cost-rows"></div>
         <ul class="source-key">
-          <li><span class="src src-nrcan">NRCan rating</span> Government fuel-consumption test data</li>
-          <li><span class="src src-specs">Spec-based estimate</span> Formula using this model's power, weight and engine size</li>
-          <li><span class="src src-estimate">Our estimate</span> Formula using price, vehicle class, age and distance</li>
-          <li><span class="src src-yours">Your number</span> You typed it in, for example a real insurance quote</li>
-          <li><span class="src src-example">Example</span> Illustrative starting value</li>
+          <li><span class="src src-nrcan">NRCan rating</span> Government test data</li>
+          <li><span class="src src-specs">Spec-based estimate</span> From this model's power, weight and engine</li>
+          <li><span class="src src-estimate">Our estimate</span> From price, class, age and distance</li>
+          <li><span class="src src-yours">Your number</span> You entered it</li>
+          <li><span class="src src-example">Example</span> Starting value</li>
         </ul>
         <p class="hint" id="assumptions"></p>
         <div class="design-note" role="note">
-          <span class="dn-tag">Design note · Hidden costs and confidence</span>
-          <p>Insurance, fuel and repairs show up after the sale, and 2 in 3 Canadians don't know what their car costs them each year (CAA, 2018). Every figure is labelled with where it came from, because our research showed buyers need confidence in the numbers, not more numbers. Where we have a model's specifications, the estimates use its real power, weight and engine size instead of a broad vehicle class. Any line can be replaced with the buyer's own figure.</p>
+          <span class="dn-tag">Design note · Hidden costs</span>
+          <p>2 in 3 Canadians don't know what their car costs them each year (CAA, 2018). Every figure here shows its source.</p>
         </div>
       </section>
 
       <div class="form-actions">
-        <p class="note" id="live-note">Results update as you type. All amounts in Canadian dollars (CAD).</p>
+        <p class="note" id="live-note">Updates as you type · Canadian dollars</p>
         <button type="button" class="btn-danger" id="remove-vehicle">Remove this vehicle</button>
       </div>
     </form>
@@ -159,7 +159,7 @@
         <p class="sr-only" id="sr-status" aria-live="polite"></p>
         <div class="design-note" role="note">
           <span class="dn-tag">Design note · The receipt</span>
-          <p>No buyer is ever handed this receipt, so the prototype writes one. It lists the lines from our research: dealer add-ons, financing, running costs and depreciation, which is a huge part of yearly costs (CAA, 2018) but never appears on a quote.</p>
+          <p>No buyer is ever handed this receipt, so we wrote one.</p>
         </div>
       </div>
     </aside>
@@ -193,20 +193,20 @@
     <div class="tiles" id="tiles"></div>
 
     <div class="design-note" role="note">
-      <span class="dn-tag">Design note · One verdict, and high stakes</span>
-      <p>Buyers do their homework and still walk in unsure, so the comparison leads with one plain-language verdict that weighs cost and dealer reputation together. The budget check is here because buying a car is a major financial decision and some buyers finance a car they can't afford; rising ownership costs were blamed for new auto loans hitting a three-year low (Liew, 2026).</p>
+      <span class="dn-tag">Design note · High stakes</span>
+      <p>One plain verdict instead of more listings. The budget check flags a car you can't afford.</p>
     </div>
 
     <div class="card chart-card">
       <h3>Out of pocket each month</h3>
-      <p class="chart-sub">What leaves your bank account every month for each vehicle. Hover or tap a segment for details.</p>
+      <p class="chart-sub">Hover or tap a segment for details.</p>
       <ul class="legend" id="bar-legend"></ul>
       <div id="bar-chart" class="bar-chart"></div>
     </div>
 
     <div class="card chart-card">
       <h3>Cash paid out over time</h3>
-      <p class="chart-sub">Down payment, loan payments and running costs added up month by month. The line flattens when the loan is paid off.</p>
+      <p class="chart-sub">Down payment, loan payments and running costs. The line flattens when the loan is paid off.</p>
       <ul class="legend" id="line-legend"></ul>
       <div id="line-chart" class="line-chart"></div>
     </div>
@@ -216,14 +216,15 @@
       <div class="table-wrap">
         <table id="compare-table"></table>
       </div>
-      <p class="note">"Real cost" is the value the vehicle loses plus dealer add-ons, GST, interest paid and running costs over the period. "Cash paid out" counts the down payment, loan payments made within the period, and running costs. Resale values use an illustrative curve: about 20% lost in the first year, then about 13% a year.</p>
+      <p class="note">Real cost = value lost + dealer add-ons + GST + interest + running costs. Resale values are illustrative.</p>
     </div>
   </section>
 
   <section class="rationale" id="rationale" aria-labelledby="rationale-title">
     <p class="step">FROM RESEARCH TO DESIGN</p>
-    <h2 id="rationale-title">Why the prototype is built this way</h2>
+    <h2 id="rationale-title">Why we built it this way</h2>
 
+    <h3 class="r-label">The problem</h3>
     <div class="pov">
       <div class="pov-old">
         <span class="dn-tag">Problem statement · V1</span>
@@ -239,43 +240,44 @@
       </div>
     </div>
 
-    <div class="card table-card">
-      <h3>What we assumed, what we found, what we built</h3>
-      <div class="table-wrap">
-        <table class="text-table">
-          <thead><tr><th scope="col">We assumed</th><th scope="col">We found</th><th scope="col">So the prototype</th></tr></thead>
-          <tbody>
-            <tr><td>Buyers don't know what a fair price is.</td><td>They research rigorously, yet still feel unsure when it's time to buy.</td><td>Leads with one verdict and one receipt instead of more listings to compare.</td></tr>
-            <tr><td>Hidden dealer fees are the biggest trap.</td><td>All-in pricing is already Alberta law (CBC News, 2023); the bigger costs come after the sale (CAA, 2018).</td><td>Checks the quote against the advertised price, then puts running costs and depreciation on the same receipt.</td></tr>
-            <tr><td>More price data would fix it.</td><td>Buyers value dealer reputation most; when sellers know more, buyers distrust every offer (Akerlof, 1970).</td><td>Shows the dealer's reputation beside the cost, and labels every number with its source.</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <h3 class="r-label">Why it matters</h3>
+    <div class="stats">
+      <div class="stat"><strong>$8,000+</strong><p>quoted over the advertised price in one secret-shopper test</p><cite>CBC News, 2023</cite></div>
+      <div class="stat"><strong>2 in 3</strong><p>Canadians don't know what their car costs them each year</p><cite>CAA, 2018</cite></div>
+      <div class="stat"><strong>3-year low</strong><p>for new auto loans as ownership costs rose</p><cite>Liew, 2026</cite></div>
     </div>
 
-    <div class="card table-card">
-      <h3>Five research themes and the features that answer them</h3>
-      <div class="table-wrap">
-        <table class="text-table">
-          <thead><tr><th scope="col">Theme</th><th scope="col">What we heard or read</th><th scope="col">Feature</th></tr></thead>
-          <tbody>
-            <tr><td>Hidden costs</td><td>Insurance, fuel and repairs show up after the sale; 2 in 3 Canadians don't know their yearly car costs (CAA, 2018).</td><td>The receipt, the running-cost forecast and the depreciation line.</td></tr>
-            <tr><td>Trust</td><td>Dealers aren't transparent; good reviews are what win buyers over.</td><td>Dealer reputation panel, quote check and source labels on every figure.</td></tr>
-            <tr><td>Information overload</td><td>Dozens of dealer websites, listings and loan rates, and still unsure at the moment of purchase.</td><td>One vehicle lookup, a side-by-side comparison of cost and what you get for it, and a plain-language verdict.</td></tr>
-            <tr><td>Trade-ins</td><td>Trade-ins are hard to value; buyers want to see the value.</td><td>Trade-in estimator showing a dealer offer and a private-sale range.</td></tr>
-            <tr><td>High stakes</td><td>A major financial decision; some finance a car they can't afford; some skip dealers for Facebook Marketplace.</td><td>Budget check, "still owed" on long loans and a private-seller option with its own cautions.</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <h3 class="r-label">What makes it different</h3>
+    <div class="diffs">
+      <div class="diff"><strong>One receipt for the real cost</strong><p>A car's real cost is its total cost of ownership.</p></div>
+      <div class="diff"><strong>One verdict, not more listings</strong><p>Buyers already research hard; what they lack is confidence.</p></div>
+      <div class="diff"><strong>Reputation beside the price</strong><p>Dealer reputation is the trust signal buyers value most.</p></div>
     </div>
+
+    <h3 class="r-label">Five research themes, five features</h3>
+    <ol class="themes">
+      <li><span>Hidden costs</span><strong>The receipt and running-cost forecast</strong></li>
+      <li><span>Trust</span><strong>Dealer reputation and quote check</strong></li>
+      <li><span>Info overload</span><strong>One lookup, one verdict</strong></li>
+      <li><span>Trade-ins</span><strong>Trade-in estimator</strong></li>
+      <li><span>High stakes</span><strong>Budget check and "still owed"</strong></li>
+    </ol>
 
     <p class="hmw"><span class="dn-tag">Our question</span>How might we give car buyers confidence that they're getting a fair deal on what a car will really cost them?</p>
 
-    <p class="note refs">Sources: Akerlof, G. A. (1970), The market for "lemons", <em>The Quarterly Journal of Economics, 84</em>(3). Canadian Automobile Association (2018), Canadians unclear about the true cost of owning a vehicle. CBC News (2023), Kia dealership breaks 'all-in pricing' law in secret shopper test. Liew, C. (2026), The 5 costly car financing traps keeping Canadians in debt, BNN Bloomberg. Buyer findings come from our own survey and empathy map.</p>
+    <h3 class="r-label">References</h3>
+    <ul class="refs">
+      <li>Akerlof, G. A. (1970). The market for "lemons": Quality uncertainty and the market mechanism. <em>The Quarterly Journal of Economics, 84</em>(3), 488–500. <a href="https://doi.org/10.2307/1879431">https://doi.org/10.2307/1879431</a></li>
+      <li>Canadian Automobile Association. (2018, May 24). <em>Canadians unclear about the true cost of owning a vehicle</em> [Press release]. <a href="https://www.caa.ca/news/canadians-unclear-about-the-true-cost-of-owning-a-vehicle/">https://www.caa.ca/news/canadians-unclear-about-the-true-cost-of-owning-a-vehicle/</a></li>
+      <li>CBC News. (2023, February 6). <em>Kia dealership breaks 'all-in pricing' law in secret shopper test</em>. <a href="https://www.cbc.ca/1.6733761">https://www.cbc.ca/1.6733761</a></li>
+      <li>Liew, C. (2026, August 24). <em>Christopher Liew: The 5 costly car financing traps keeping Canadians in debt</em>. BNN Bloomberg. <a href="https://www.bnnbloomberg.ca/investing/personal-finance/2026/08/24/christopher-liew-the-5-costly-car-financing-traps-keeping-canadians-in-debt/">https://www.bnnbloomberg.ca/investing/personal-finance/2026/08/24/christopher-liew-the-5-costly-car-financing-traps-keeping-canadians-in-debt/</a></li>
+      <li>Natural Resources Canada. (n.d.). <em>Fuel consumption ratings</em> [Data set]. Government of Canada. <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64</a></li>
+      <li>Buyer findings come from our own survey and empathy map.</li>
+    </ul>
   </section>
 </main>
 
-<footer>Beyond the Sticker Price · A design thinking prototype. Dealer reviews, trade-in values and resale values are sample data for demonstration. Calculations run in your browser; nothing is stored or sent anywhere.</footer>
+<footer>Beyond the Sticker Price · A design thinking prototype. Dealer reviews, trade-in values and resale values are sample data.</footer>
 
 <a class="mobile-total" id="mobile-total" href="#receipt"></a>
 <div class="tooltip" id="tooltip" hidden></div>

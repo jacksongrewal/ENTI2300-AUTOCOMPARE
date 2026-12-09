@@ -478,8 +478,8 @@ function renderEstimator() {
   $('ti-result').innerHTML = est
     ? `<div><span>A dealer might offer</span><strong>${money0(est.dealer[0])} to ${money0(est.dealer[1])}</strong></div>
        <div><span>Selling it privately</span><strong>${money0(est.privateSale[0])} to ${money0(est.privateSale[1])}</strong></div>
-       <p>Dealers usually offer less than a private sale because they resell the vehicle. Knowing both numbers tells you what a fair offer looks like.</p>`
-    : '<p>Enter the price when new, age and odometer reading to see an estimate.</p>';
+       <p>Dealers offer less because they resell the vehicle.</p>`
+    : '<p>Enter the price when new, age and odometer.</p>';
 }
 
 $('ti-use').addEventListener('click', () => {
@@ -580,13 +580,13 @@ function renderFields(res) {
   $('assumptions').textContent = res.forecast
     ? `Forecast assumes ${res.forecast.assumptions.join(' · ')}.`
     : lookup && !ratingFor(res.veh)
-      ? 'Finish choosing a make, model and configuration to replace the example values with a forecast for that vehicle.'
-      : 'Choose a vehicle in step 01 to replace the example values with a forecast for that vehicle.';
+      ? 'Finish choosing the vehicle to see its forecast.'
+      : 'Choose a vehicle in step 01 to see its forecast.';
   const spec = res.spec;
   $('spec-line').textContent = spec
-    ? `Typical for this model and engine size: ${specSummary(spec).join(' · ')}. Our estimates use these figures.`
+    ? `Typical for this model: ${specSummary(spec).join(' · ')}`
     : ratingFor(res.veh)
-      ? 'We have no specifications for this vehicle, so the estimates use its vehicle class instead.'
+      ? 'No specifications for this vehicle, so estimates use its vehicle class.'
       : '';
 }
 
@@ -606,20 +606,20 @@ function renderQuoteCheck(res) {
   if (res.invalid.has('price') || res.invalid.has('quote')) { el.className = 'check'; el.innerHTML = ''; return; }
   if (quote === null) {
     el.className = 'check check-idle';
-    el.innerHTML = '<strong>Quote check</strong><p>When the dealer gives you a quote, enter it above. We\'ll check it against the advertised price.</p>';
+    el.innerHTML = '<strong>Quote check</strong><p>Enter the dealer\'s quote to check it against the advertised price.</p>';
     return;
   }
   const gap = quote - price;
   if (gap > 0.005) {
     el.className = 'check check-warn';
     el.innerHTML = `<strong>⚠ The quote is ${money0(gap)} over the advertised price</strong>
-      <p>In Alberta, an advertised price must already include every fee except GST and financing costs. Ask the dealer to itemize the difference and question any "mandatory" add-on. All-in pricing problems can be reported to AMVIC, the province's vehicle industry regulator.</p>`;
+      <p>Alberta law requires advertised prices to include every fee except GST and financing. Ask the dealer to itemize the difference.</p>`;
   } else if (gap < -0.005) {
     el.className = 'check check-good';
-    el.innerHTML = `<strong>✓ The quote is ${money0(-gap)} below the advertised price</strong><p>The dealer has taken money off. Check that nothing was removed from the vehicle or the warranty to get there.</p>`;
+    el.innerHTML = `<strong>✓ The quote is ${money0(-gap)} below the advertised price</strong><p>Check that nothing was removed from the vehicle or the warranty.</p>`;
   } else {
     el.className = 'check check-good';
-    el.innerHTML = '<strong>✓ The quote matches the advertised price</strong><p>No fees have been added on top of the ad, which is what Alberta\'s all-in pricing rule requires.</p>';
+    el.innerHTML = '<strong>✓ The quote matches the advertised price</strong><p>No added fees, as Alberta\'s all-in pricing law requires.</p>';
   }
 }
 
@@ -627,7 +627,7 @@ function renderDealer(res) {
   const el = $('dealer-card');
   const d = res.dealer;
   if (!d) {
-    el.innerHTML = '<p class="empty">Choose who is selling the vehicle to see their reputation next to the cost.</p>';
+    el.innerHTML = '<p class="empty">Choose a seller to see their reputation.</p>';
     return;
   }
   if (d.isPrivate) {
@@ -635,11 +635,11 @@ function renderDealer(res) {
         <div><h3>${esc(d.name)}</h3><p class="dealer-kind">${esc(d.kind)}</p></div>
         <span class="verdict verdict-mixed">No track record</span>
       </div>
-      <p class="dealer-line">A private seller has no reviews to consolidate and is not a licensed dealer, so dealer rules such as all-in pricing don't apply.</p>
+      <p class="dealer-line">No reviews and no dealer licence, so all-in pricing rules don't apply.</p>
       <div class="dealer-lists"><div><h4>Before you buy</h4><ul>
-        <li>Pay for an independent mechanical inspection</li>
-        <li>Run a lien search and a vehicle history report</li>
-        <li>Private sales in Alberta usually have no GST, so set the sales tax rate to 0</li>
+        <li>Get an independent inspection</li>
+        <li>Run a lien search and history report</li>
+        <li>Usually no GST: set sales tax to 0</li>
       </ul></div></div>`;
     return;
   }
@@ -656,16 +656,16 @@ function renderDealer(res) {
     <div class="dealer-score">
       <div class="score"><strong>${d.score.toFixed(1)}</strong><span>out of 5</span></div>
       <div class="score-detail">
-        <p>${d.reviews.toLocaleString('en-CA')} reviews from ${d.sources.length} sites, in one place</p>
+        <p>${d.reviews.toLocaleString('en-CA')} reviews from ${d.sources.length} sites</p>
         ${sources}
       </div>
     </div>
-    <p class="dealer-line"><strong>${d.priceMatch}%</strong> of reviewers who mentioned price said the final bill matched the advertised price.</p>
+    <p class="dealer-line"><strong>${d.priceMatch}%</strong> said the final bill matched the advertised price.</p>
     <div class="dealer-lists">
       <div><h4>What reviewers praise</h4><ul>${list(d.praise)}</ul></div>
       <div><h4>What to watch for</h4><ul>${list(d.watch)}</ul></div>
     </div>
-    <p class="sample-flag">Sample data: a fictional dealer for this prototype.</p>`;
+    <p class="sample-flag">Sample data · fictional dealer</p>`;
 }
 
 /* ---------- The receipt (active vehicle) ---------- */
@@ -677,8 +677,8 @@ function renderReceipt(res) {
   const bar = $('mobile-total');
   if (!res.r) {
     body.innerHTML = `<p class="receipt-msg">${res.invalid.size
-      ? 'Check the highlighted fields to print this receipt.'
-      : 'Please enter smaller values to print this receipt.'}</p>`;
+      ? 'Check the highlighted fields.'
+      : 'Enter smaller values.'}</p>`;
     $('sr-status').textContent = '';
     bar.textContent = `${res.name}: check the highlighted fields`;
     return;
@@ -703,8 +703,8 @@ function renderReceipt(res) {
     <hr class="double">
     ${line('TOTAL REAL COST', money0(p.real), 'r-total')}
     <p class="r-callout">That's about <strong>${money0(perMonth)} a month</strong>. ${r.payment > 0
-      ? `The loan payment on its own is ${money0(r.payment)}.`
-      : 'There is no loan payment to compare it with.'}</p>
+      ? `The loan payment alone is ${money0(r.payment)}.`
+      : ''}</p>
     <hr>
     ${line('Out of pocket each month', money0(r.total))}
     ${line(`Still owed after ${H}`, money0(p.owed), p.owed > 0.5 ? 'r-flag' : '')}
@@ -736,9 +736,9 @@ function renderInsight(all, valid) {
   const H = years(state.horizon);
   const points = [];
   if (all.length < 2) {
-    el.textContent = 'Add another vehicle to compare. Try a used option or a different dealer.';
+    el.textContent = 'Add another vehicle to compare.';
   } else if (valid.length < 2) {
-    el.textContent = 'Fix the highlighted fields to compare your vehicles.';
+    el.textContent = 'Fix the highlighted fields to compare.';
   } else {
     const byReal = [...valid].sort((a, b) => a.p.real - b.p.real);
     const cheap = byReal[0], dear = byReal[byReal.length - 1];
@@ -748,20 +748,20 @@ function renderInsight(all, valid) {
       : `Over ${H}, ${cheap.name} really costs about ${money0(gap)} less than ${dear.name}.`;
     const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
     if (gap >= 1 && byMonth[0] !== cheap) {
-      points.push(`${byMonth[0].name} takes the least out of pocket each month, but ${cheap.name} costs less once lost value and interest are counted.`);
+      points.push(`${byMonth[0].name} is cheapest month to month, but ${cheap.name} costs less overall.`);
     }
     const cs = cheap.dealer?.score, ds = dear.dealer?.score;
     if (gap >= 1 && cs && ds && Math.abs(cs - ds) >= 0.3) {
       points.push(cs > ds
-        ? `${cheap.name} also comes from the dealer with the stronger reputation (${cs.toFixed(1)} against ${ds.toFixed(1)} out of 5).`
-        : `${dear.name} comes from the dealer with the stronger reputation (${ds.toFixed(1)} against ${cs.toFixed(1)} out of 5). Weigh that against the savings.`);
+        ? `${cheap.name} also has the better-rated dealer (${cs.toFixed(1)} vs ${ds.toFixed(1)} out of 5).`
+        : `${dear.name} has the better-rated dealer (${ds.toFixed(1)} vs ${cs.toFixed(1)} out of 5).`);
     }
   }
   valid.forEach(x => {
-    if (x.r.addOns > 0.005) points.push(`${x.name}: the dealer's quote is ${money0(x.r.addOns)} over the advertised price.`);
-    if (x.p.owed > 0.5) points.push(`${x.name}: ${money0(x.p.owed)} would still be owed on the loan after ${H}.`);
-    if (x.share !== null && x.share > BUDGET_SHARE) points.push(`${x.name} would take ${Math.round(x.share * 100)}% of your take-home pay. A common rule of thumb keeps all car costs under about ${BUDGET_SHARE * 100}%.`);
-    if (x.dealer?.isPrivate) points.push(`${x.name}: a private sale has no reviews or dealer protections, so get an inspection first.`);
+    if (x.r.addOns > 0.005) points.push(`${x.name}: quote is ${money0(x.r.addOns)} over the advertised price.`);
+    if (x.p.owed > 0.5) points.push(`${x.name}: ${money0(x.p.owed)} still owed after ${H}.`);
+    if (x.share !== null && x.share > BUDGET_SHARE) points.push(`${x.name} takes ${Math.round(x.share * 100)}% of your take-home pay. Aim for under ${BUDGET_SHARE * 100}%.`);
+    if (x.dealer?.isPrivate) points.push(`${x.name}: private sale, so get an inspection first.`);
   });
   $('insight-points').innerHTML = points.map(t => `<li>${esc(t)}</li>`).join('');
 }
@@ -985,7 +985,7 @@ function renderTable(all, valid) {
     { label: `Vehicle worth after ${H}`, fn: x => money0(x.p.resale) },
     { label: `Real cost over ${H}`, fn: x => money0(x.p.real), key: x => x.p.real, strong: true },
     ...(all.some(x => x.spec) ? [
-      { group: 'What you get for it · typical for the model and engine' },
+      { group: 'What you get for it' },
       { label: 'Power', fn: x => (x.spec?.hp ? `${x.spec.hp} hp` : '—'), always: true },
       { label: '0 to 100 km/h', fn: x => (x.spec?.accel ? `${x.spec.accel} s` : '—'), always: true },
       { label: 'Seats', fn: x => x.spec?.seats || '—', always: true },
