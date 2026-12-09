@@ -1,25 +1,45 @@
 # Beyond the Sticker Price
 
-An interactive, responsive vehicle cost comparison prototype built with plain HTML, CSS, and JavaScript. Compare up to three vehicles by their monthly loan payment and the ownership expenses beyond that payment. All displayed amounts use Canadian dollars (CAD).
+A design thinking prototype for car buyers, built with plain HTML, CSS, and JavaScript. It shows what a car will really cost over the years you own it, next to the reputation of the dealer selling it. All amounts use Canadian dollars (CAD).
 
-## Features
+## The problem it answers
 
-- **Compare up to 3 vehicles** using tabs. A new vehicle starts as a copy of the one you are viewing.
-- **Live results.** Everything updates as you type, and invalid fields are highlighted with a short explanation.
-- **Example vehicles** (compact sedan, SUV, pickup, EV, used commuter) to start from. The values are illustrative, not quotes.
-- **Vehicle lookup** that uses published Canadian consumption ratings and annual distance to estimate fuel or charging. The forecast also includes insurance, scheduled maintenance, tires, and an unexpected repair reserve.
-- **Monthly cost breakdown chart** with hover or tap details for each cost category.
-- **Cumulative cash-out chart** with an adjustable ownership period (1 to 10 years). It shows how the line flattens once a loan is paid off.
-- **Full comparison table** that flags the lowest monthly cost, interest and cash out.
-- **Shareable links.** The current comparison is saved in the page URL, so "Copy share link" lets someone else open exactly what you see. Nothing is sent to a server.
+> Car buyers who already do their homework need a single, trusted view of a car's total cost of ownership and the dealer's reputation, because the real costs show up after the sale, and without trusted information, any offer could be a lemon.
+
+The page carries a **Design notes** layer (the toggle in the header) that explains, feature by feature, which research finding each part of the prototype answers. Turn it on to present the idea and off to test the page with buyers. The setting is saved in share links.
+
+## Features and why they exist
+
+| Feature | Research theme it answers |
+|---|---|
+| **The receipt**: value lost, dealer add-ons, GST, interest and running costs over the ownership period, in one total | Hidden costs: the real costs show up after the sale |
+| **Vehicle lookup** with Natural Resources Canada fuel ratings and model specifications (power, weight, engine) | Information overload, and a public source buyers can trust |
+| **Quote check**: flags a dealer quote above the advertised price and states Alberta's all-in pricing rule | Dealer add-ons |
+| **Trade-in estimator**: a dealer-offer range and a private-sale range | Trade-ins are hard to value |
+| **Dealer reputation**: reviews from several sites in one place, price-match rate, what to watch for | Trust: reputation is the signal buyers value most |
+| **Running costs with source labels**: every figure says whether it is a government rating, an estimate from the model's specifications, a broader estimate, an example, or the buyer's own number | Confidence in the numbers |
+| **Side-by-side comparison** of up to three vehicles, cost next to what you get for it, with a plain-language verdict | Buyers research hard and still walk in unsure |
+| **Budget check** and **still owed** on long loans | High stakes: some buyers finance a car they can't afford |
+| **Share links**: the comparison is saved in the page URL | A second opinion before signing |
+
+## Sample data
+
+This is a prototype, so it does not use live data. The following are illustrative and labelled as such on the page:
+
+- **Dealers** are fictional ("Sample Dealer A", "B", "C") with made-up review figures.
+- **Resale and trade-in values** come from a simple curve: about 20% of value lost in the first year, then about 13% a year.
+- **Insurance, maintenance, tires and repairs** are budgeting formulas. Where the specifications dataset covers the vehicle they use its power, weight and cylinder count; otherwise they use its vehicle class.
+- **Example vehicles** use round, plausible numbers, not quotes.
+
+Fuel and electricity use is real: it comes from the bundled [vehicle ratings catalog](VEHICLE-DATA.md). Power, weight, cylinders, seats and acceleration are real too, from a [specifications dataset](VEHICLE-DATA.md#vehicle-specifications-dataset) that covers about 62% of the catalog up to model year 2020. That dataset has no prices.
 
 ## Files
 
-- `index.html`: page layout
+- `index.html`: page layout, design notes and the research-to-design section
 - `styles.css`: responsive styling
-- `script.js`: inputs, loan calculation, forecast, validation, and results
-- `vehicle-data.js`: bundled [vehicle ratings catalog](VEHICLE-DATA.md)
-- `.gitignore`: excludes local files and hosting configuration
+- `script.js`: inputs, loan and ownership calculations, sample data, charts and share links
+- `vehicle-data.js`: bundled vehicle ratings catalog
+- `vehicle-specs.js`: specifications matched to the catalog, generated by `tools/build-vehicle-specs.py`
 - `.nojekyll`: serves the project as a plain static GitHub Pages site
 
 ## Run locally
@@ -28,26 +48,26 @@ Download the repository and open `index.html` in a modern browser. No installati
 
 ## Publish
 
-Upload all files from this folder to the root of your GitHub repository. To host it, configure GitHub Pages to deploy from your main branch and the root folder. See the current GitHub Pages documentation if the settings differ for your account.
+Configure GitHub Pages to deploy from your main branch and the root folder.
 
 ## How it works
 
-Amount financed = max(0, vehicle price + estimated sales tax - down payment - trade-in).
-
-The calculator uses a standard fixed-rate monthly amortization formula. At zero interest, the loan payment equals the amount financed divided by the loan term. A fully paid vehicle has no loan payment. Inputs must be nonnegative, and the loan term must be a positive whole number of months.
-
-Cash out over a period = down payment + loan payments made within the period + monthly running costs for every month of the period. Trade-in value is not counted as cash.
-
-For a selected vehicle, the monthly forecast adds fuel or charging, insurance, maintenance, tire reserves, and unexpected repair reserves to the loan payment. Energy prices are displayed budgeting assumptions. Plug-in hybrids assume half the distance is driven in charge-depleting mode. The other allowances depend on purchase price, vehicle class, powertrain, age, or distance. Examples and older share links retain their saved illustrative amounts until a vehicle is selected.
+- **Amount financed** = max(0, price + sales tax − down payment − trade-in). The price is the dealer's quote when one is entered, otherwise the advertised price. Sales tax applies to the price after the trade-in is subtracted.
+- **Loan payment** uses standard fixed-rate monthly amortization. At zero interest it is the amount financed divided by the term.
+- **Out of pocket each month** = loan payment + monthly running costs.
+- **Real cost over the period** = value the vehicle loses + dealer add-ons (quote − advertised price) + sales tax + interest paid within the period + running costs for the period. Unlike cash paid out, it counts the value you no longer have and ignores loan principal you would get back by selling.
+- **Cash paid out** = down payment + loan payments made within the period + running costs.
+- **Still owed** is the loan balance left at the end of the period, which matters when the loan runs longer than you keep the vehicle.
+- **Forecast**: once a vehicle is chosen, fuel or charging is calculated from its rating and your annual distance at the displayed energy prices. Plug-in hybrids assume half the distance on battery. Any running cost can be overridden with your own number, and "Use estimate" restores the forecast.
 
 ## Assumptions
 
-- Sales tax applies to the entire vehicle price before down payment and trade-in. This is a simplified estimate and does not model different transaction or trade-in tax treatments.
-- The estimate measures monthly cash outflow, rather than total economic ownership cost.
-- Depreciation and upfront payments are excluded. The vehicle forecast also excludes parking, fines, registration, and dealer fees.
+- Parking, fines and other costs start at $0 until you add them.
+- Registration and licensing fees are not modelled.
 - Repair and tire reserves are budgeting amounts; actual spending varies.
-- Calculations run in the browser. There is no database; entered values are kept only in the page URL (for share links).
+- The budget check uses a common rule of thumb: all car costs under about 20% of take-home pay.
+- Calculations run in the browser. There is no database; entered values are kept only in the page URL.
 
 ## Quick check
 
-The default "New car example" uses a $30,000 price, $5,000 down payment, 5% tax, 7% annual interest, and a 60-month loan. It produces approximately $524.73 in monthly loan payments and $1,109.73 in estimated total monthly costs. Choose a 2024 Toyota Corolla (1-mode) at 15,000 km per year to see the forecast use $134 per month for fuel.
+On first load, "New car example" has a $30,000 advertised price, a $32,400 dealer quote, $5,000 down, 5% tax and a 7% loan over 60 months. It should show a $574.63 monthly loan payment, $1,159.63 out of pocket each month, a quote check warning of $2,400, and a real cost of $60,828 over 5 years. The second vehicle, a 2019 Honda Civic Sedan, should show fuel at $142 a month labelled "NRCan rating" and insurance, maintenance and tires labelled "Spec-based estimate" (174 hp, 1,321 kg, 4 cylinders). Choose a 2024 Toyota Corolla (1-mode) to see fuel at $134 a month and, because the specifications end at 2020, the other lines labelled "Our estimate".

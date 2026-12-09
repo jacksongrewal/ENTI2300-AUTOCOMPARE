@@ -1,11 +1,13 @@
-// Beyond the Sticker Price: browser-only vehicle cost comparison.
+// Beyond the Sticker Price: browser-only prototype of a "real cost" receipt for car buyers.
 // Everything runs client-side. State lives in memory and in the URL hash (for share links).
+// Dealer reviews, trade-in values and resale values are sample data for demonstration.
 'use strict';
 
 /* ---------- Field definitions ---------- */
 
-const PURCHASE = [
-  ['price', 'Vehicle price ($)'],
+const DEAL = [
+  ['price', 'Advertised price ($)'],
+  ['quote', "Dealer's quote before GST ($)"],
   ['downPayment', 'Down payment ($)'],
   ['tradeIn', 'Trade-in value ($)'],
   ['interestRate', 'Annual interest rate (%)'],
@@ -13,20 +15,27 @@ const PURCHASE = [
   ['taxRate', 'Sales tax rate (%)']
 ];
 const OWNERSHIP = [
-  ['insurance', 'Insurance ($/month)'],
-  ['fuel', 'Fuel / charging ($/month)'],
-  ['maintenance', 'Maintenance ($/month)'],
-  ['repairs', 'Repairs reserve ($/month)'],
-  ['tires', 'Tires reserve ($/month)'],
-  ['parking', 'Parking ($/month)'],
-  ['tickets', 'Tickets / fines ($/month)'],
-  ['other', 'Other costs ($/month)']
+  ['insurance', 'Insurance'],
+  ['fuel', 'Fuel / charging'],
+  ['maintenance', 'Maintenance'],
+  ['tires', 'Tires reserve'],
+  ['repairs', 'Repairs reserve'],
+  ['parking', 'Parking'],
+  ['tickets', 'Tickets / fines'],
+  ['other', 'Other costs']
 ];
-const FIELDS = [...PURCHASE, ...OWNERSHIP];
-const FIELD_IDS = FIELDS.map(([id]) => id);
+const DEAL_IDS = DEAL.map(([id]) => id);
+const OWNERSHIP_IDS = OWNERSHIP.map(([id]) => id);
+const FORECAST_IDS = ['insurance', 'fuel', 'maintenance', 'tires', 'repairs'];
+const FIELD_IDS = [...DEAL_IDS, 'age', ...OWNERSHIP_IDS];
+// Field order used by share links created before the quote and age fields existed.
+const LEGACY_FIELD_IDS = ['price', 'downPayment', 'tradeIn', 'interestRate', 'loanTerm', 'taxRate', 'insurance', 'fuel', 'maintenance', 'repairs', 'tires', 'parking', 'tickets', 'other'];
 const MAX_VEHICLES = 3;
 const DISTANCE_DEFAULT = '15000';
+const BUDGET_SHARE = 0.2; // rule of thumb: all car costs under about 20% of take-home pay
 const catalog = typeof vehicleCatalog === 'undefined' ? {} : vehicleCatalog;
+// Specifications matched to catalog rows: [horsepower, curb weight kg, cylinders, seats, 0-100 km/h seconds].
+const specs = typeof vehicleSpecs === 'undefined' ? null : vehicleSpecs;
 
 const fuels = {
   X: { name: 'Regular gasoline', rate: 1.60, unit: 'L' },
@@ -49,20 +58,48 @@ const CATEGORIES = [
   { label: 'Insurance', color: '#ee7fac', get: v => v.insurance },
   { label: 'Fuel / charging', color: '#008a17', get: v => v.fuel },
   { label: 'Maintenance & tires', color: '#6a4ce2', get: v => v.maintenance + v.tires },
-  { label: 'Unexpected repair reserve', color: '#367c80', get: v => v.repairs },
+  { label: 'Repairs reserve', color: '#367c80', get: v => v.repairs },
   { label: 'Parking, fines & other', color: '#ec4647', get: v => v.parking + v.tickets + v.other }
 ];
 
 // Illustrative example vehicles (round, plausible numbers, not quotes).
 const PRESETS = {
-  'New car example': { price: 30000, downPayment: 5000, tradeIn: 0, interestRate: 7, loanTerm: 60, taxRate: 5, insurance: 250, fuel: 180, maintenance: 75, repairs: 50, tires: 30, parking: 0, tickets: 0, other: 0 },
-  'Used car example': { price: 18000, downPayment: 2000, tradeIn: 0, interestRate: 8.5, loanTerm: 48, taxRate: 5, insurance: 210, fuel: 170, maintenance: 90, repairs: 90, tires: 30, parking: 0, tickets: 0, other: 0 },
-  'Compact sedan (new)': { price: 26000, downPayment: 3000, tradeIn: 0, interestRate: 6.5, loanTerm: 60, taxRate: 5, insurance: 220, fuel: 150, maintenance: 60, repairs: 30, tires: 25, parking: 0, tickets: 0, other: 0 },
-  'Midsize SUV (new)': { price: 42000, downPayment: 5000, tradeIn: 0, interestRate: 6.9, loanTerm: 72, taxRate: 5, insurance: 280, fuel: 240, maintenance: 85, repairs: 40, tires: 40, parking: 0, tickets: 0, other: 0 },
-  'Pickup truck (new)': { price: 55000, downPayment: 6000, tradeIn: 0, interestRate: 7.4, loanTerm: 84, taxRate: 5, insurance: 310, fuel: 330, maintenance: 100, repairs: 50, tires: 50, parking: 0, tickets: 0, other: 0 },
-  'Electric vehicle (new)': { price: 48000, downPayment: 5000, tradeIn: 0, interestRate: 5.9, loanTerm: 72, taxRate: 5, insurance: 290, fuel: 70, maintenance: 40, repairs: 30, tires: 45, parking: 0, tickets: 0, other: 0 },
-  'Used commuter car': { price: 12000, downPayment: 2000, tradeIn: 0, interestRate: 9.5, loanTerm: 36, taxRate: 5, insurance: 200, fuel: 160, maintenance: 90, repairs: 100, tires: 30, parking: 0, tickets: 0, other: 0 }
+  'New car example': { price: 30000, downPayment: 5000, tradeIn: 0, interestRate: 7, loanTerm: 60, taxRate: 5, age: 0, insurance: 250, fuel: 180, maintenance: 75, repairs: 50, tires: 30 },
+  'Used car example': { price: 18000, downPayment: 2000, tradeIn: 0, interestRate: 8.5, loanTerm: 48, taxRate: 5, age: 5, insurance: 210, fuel: 170, maintenance: 90, repairs: 90, tires: 30 },
+  'Compact sedan (new)': { price: 26000, downPayment: 3000, tradeIn: 0, interestRate: 6.5, loanTerm: 60, taxRate: 5, age: 0, insurance: 220, fuel: 150, maintenance: 60, repairs: 30, tires: 25 },
+  'Midsize SUV (new)': { price: 42000, downPayment: 5000, tradeIn: 0, interestRate: 6.9, loanTerm: 72, taxRate: 5, age: 0, insurance: 280, fuel: 240, maintenance: 85, repairs: 40, tires: 40 },
+  'Pickup truck (new)': { price: 55000, downPayment: 6000, tradeIn: 0, interestRate: 7.4, loanTerm: 84, taxRate: 5, age: 0, insurance: 310, fuel: 330, maintenance: 100, repairs: 50, tires: 50 },
+  'Electric vehicle (new)': { price: 48000, downPayment: 5000, tradeIn: 0, interestRate: 5.9, loanTerm: 72, taxRate: 5, age: 0, insurance: 290, fuel: 70, maintenance: 40, repairs: 30, tires: 45 },
+  'Used commuter car': { price: 12000, downPayment: 2000, tradeIn: 0, interestRate: 9.5, loanTerm: 36, taxRate: 5, age: 8, insurance: 200, fuel: 160, maintenance: 90, repairs: 100, tires: 30 }
 };
+
+// Fictional dealers with sample review data. A full product would consolidate real review sites.
+const DEALERS = {
+  a: {
+    name: 'Sample Dealer A', kind: 'Franchise dealer', score: 4.6, reviews: 1284, verdict: 'strong',
+    sources: [['Google', 4.7, 812], ['Facebook', 4.5, 301], ['DealerRater', 4.4, 171]],
+    priceMatch: 94,
+    praise: ['The price on the ad was the price on the bill', 'No pressure in the finance office'],
+    watch: ['Service bookings fill up weeks ahead']
+  },
+  b: {
+    name: 'Sample Dealer B', kind: 'Franchise dealer', score: 3.4, reviews: 642, verdict: 'mixed',
+    sources: [['Google', 3.6, 402], ['Facebook', 3.2, 158], ['DealerRater', 3.1, 82]],
+    priceMatch: 61,
+    praise: ['Large selection on the lot', 'Friendly sales staff'],
+    watch: ['"Mandatory" add-ons appearing at signing', 'Pressure to stretch the loan term']
+  },
+  c: {
+    name: 'Sample Dealer C', kind: 'Independent used-car lot', score: 2.3, reviews: 187, verdict: 'caution',
+    sources: [['Google', 2.4, 121], ['Facebook', 2.1, 49], ['DealerRater', 2.2, 17]],
+    priceMatch: 38,
+    praise: ['Low advertised prices'],
+    watch: ['Quotes well above the advertised price', 'Vehicle history not shared up front', 'Slow to respond after the sale']
+  },
+  p: { name: 'Private seller', kind: 'For example, Facebook Marketplace', isPrivate: true }
+};
+const VERDICTS = { strong: 'Strong reputation', mixed: 'Mixed reputation', caution: 'Caution' };
+const SOURCE_LABELS = { nrcan: 'NRCan rating', specs: 'Spec-based estimate', estimate: 'Our estimate', yours: 'Your number', example: 'Example', none: 'Add yours' };
 
 /* ---------- Formatting helpers ---------- */
 
@@ -72,67 +109,132 @@ const moneyCompact = n => new Intl.NumberFormat('en-CA', { style: 'currency', cu
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
 const years = n => `${n} year${n === 1 ? '' : 's'}`;
+const plain = n => String(Math.round(n * 100) / 100);
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- State ---------- */
 
-function makeVehicle(slot, name, values) {
+function makeVehicle(slot, name, values, extra = {}) {
   const v = {};
-  FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? 0); });
-  return { slot, name, values: v, lookup: null, distance: DISTANCE_DEFAULT };
+  FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? (id === 'quote' ? '' : 0)); });
+  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', ...extra };
 }
 
+// The opening comparison tells the story: the quote that grew at signing versus the trusted dealer.
 function defaultState() {
   return {
     active: 0,
     horizon: 5,
+    income: '',
+    notes: true,
     vehicles: [
-      makeVehicle(0, 'New car example', PRESETS['New car example']),
-      makeVehicle(1, 'Used car example', PRESETS['Used car example'])
+      makeVehicle(0, 'New car example', { ...PRESETS['New car example'], quote: 32400 }, { dealer: 'b' }),
+      defaultUsedVehicle()
     ]
   };
+}
+
+// A real used vehicle from the catalog, so the government rating and the specifications show on first load.
+function defaultUsedVehicle() {
+  const year = '2019', make = 'Honda', model = 'Civic Sedan';
+  const index = (catalog[year] || []).findIndex(row => row[0] === make && row[1] === model && row[3] === '1.5 L');
+  const values = { ...PRESETS['Used car example'], quote: 18000 };
+  if (index === -1) return makeVehicle(1, 'Used car example', values, { dealer: 'a' });
+  const age = Math.max(0, new Date().getFullYear() - Number(year));
+  return makeVehicle(1, `${year} ${make} ${model}`, { ...values, age }, { dealer: 'a', lookup: { year, make, model, index } });
 }
 
 let state = loadFromHash() || defaultState();
 
 function activeVehicle() { return state.vehicles[state.active]; }
 function vehicleName(veh) { return veh.name.trim() || `Vehicle ${VEHICLE_LETTERS[veh.slot]}`; }
+function ratingFor(veh) { return veh.lookup ? catalog[veh.lookup.year]?.[veh.lookup.index] : undefined; }
+// Specifications for the chosen vehicle, or null when the specifications dataset has no match for it.
+function specFor(veh) {
+  if (!specs || !ratingFor(veh)) return null;
+  const record = specs.records[specs.rows[veh.lookup.year]?.[veh.lookup.index]];
+  if (!record) return null;
+  const [hp, kg, cylinders, seats, accel] = record;
+  return { hp, kg, cylinders, seats, accel };
+}
 
 /* ---------- Calculation ---------- */
 
-// Returns { ok, values (numbers), invalid: Set of field ids }.
+// Returns { ok, values (numbers), invalid: Set of field ids, sources: where each running cost came from }.
 function parseVehicle(veh) {
   const values = {};
   const invalid = new Set();
-  FIELD_IDS.forEach(id => {
-    const raw = String(veh.values[id]).trim();
+  const sources = {};
+  const check = id => {
+    const raw = String(veh.values[id] ?? '').trim();
+    if (id === 'quote' && raw === '') { values.quote = null; return; }
     const n = Number(raw);
     const bad = raw === '' || !Number.isFinite(n) || n < 0 ||
       (id === 'loanTerm' && (!Number.isInteger(n) || n < 1 || n > 600)) ||
-      (id === 'interestRate' && n > 100) || (id === 'taxRate' && n > 100);
+      (id === 'interestRate' && n > 100) || (id === 'taxRate' && n > 100) ||
+      (id === 'age' && n > 60);
     if (bad) invalid.add(id);
     values[id] = n;
-  });
-  let forecast;
-  if (veh.lookup) {
+  };
+  [...DEAL_IDS, 'age'].forEach(check);
+
+  const rating = ratingFor(veh);
+  let forecast = null;
+  if (rating) {
     const km = Number(veh.distance);
     if (!veh.distance.trim() || !Number.isFinite(km) || km < 0 || !Number.isInteger(km)) invalid.add('distance');
-    const rating = catalog[veh.lookup.year]?.[veh.lookup.index];
-    forecast = rating && forecastOwnership(rating, veh.lookup.year, km, values.price);
-    if (forecast) Object.assign(values, forecast);
+    else forecast = forecastOwnership(rating, values.age, km, values.price, specFor(veh));
   }
-  return { ok: invalid.size === 0 && (!veh.lookup || !!forecast), values, invalid };
+  OWNERSHIP_IDS.forEach(id => {
+    const manual = veh.manual.includes(id);
+    if (forecast && FORECAST_IDS.includes(id) && !manual) {
+      values[id] = forecast[id];
+      sources[id] = id === 'fuel' ? 'nrcan' : forecast.specBased.includes(id) ? 'specs' : 'estimate';
+    } else {
+      check(id);
+      sources[id] = manual ? 'yours' : FORECAST_IDS.includes(id) ? 'example' : 'none';
+    }
+  });
+  return { ok: invalid.size === 0, values, invalid, sources, forecast };
 }
 
-// Amount financed = max(0, price + sales tax - down payment - trade-in); fixed-rate monthly amortization.
+// Monthly figures. GST applies after the trade-in is subtracted; financing uses the quote when there is one.
 function estimate(v) {
-  const financed = Math.max(0, v.price * (1 + v.taxRate / 100) - v.downPayment - v.tradeIn);
+  const base = v.quote ?? v.price;
+  const tax = Math.max(0, base - v.tradeIn) * v.taxRate / 100;
+  const financed = Math.max(0, base + tax - v.downPayment - v.tradeIn);
   const rate = v.interestRate / 1200;
   const payment = financed === 0 ? 0
     : rate === 0 ? financed / v.loanTerm
     : financed * rate / (-Math.expm1(-v.loanTerm * Math.log1p(rate)));
-  const running = OWNERSHIP.reduce((sum, [id]) => sum + v[id], 0);
+  const running = OWNERSHIP_IDS.reduce((sum, id) => sum + v[id], 0);
   const interest = payment * v.loanTerm - financed;
-  return { financed, payment, running, interest, total: payment + running };
+  return { base, addOns: base - v.price, tax, financed, rate, payment, running, interest, total: payment + running };
+}
+
+// Share of the original value a vehicle keeps at a given age. Illustrative curve, not market data:
+// about 20% lost in the first year, then about 13% a year.
+function retention(age) {
+  return Math.max(0.05, age <= 1 ? 1 - 0.2 * age : 0.8 * Math.pow(0.87, age - 1));
+}
+
+// Figures for an ownership period of M months: the real cost is everything the buyer does not get back.
+function period(v, r, M) {
+  const paid = Math.min(M, v.loanTerm);
+  const growth = Math.pow(1 + r.rate, paid);
+  let owed = paid >= v.loanTerm || r.financed === 0 ? 0
+    : r.rate === 0 ? r.financed - r.payment * paid
+    : r.financed * growth - r.payment * (growth - 1) / r.rate;
+  owed = Math.max(0, owed);
+  const interestPaid = Math.max(0, r.payment * paid - (r.financed - owed));
+  const resale = v.price * retention(v.age + M / 12) / retention(v.age);
+  const depreciation = v.price - resale;
+  const runningTotal = r.running * M;
+  return {
+    owed, interestPaid, resale, depreciation, runningTotal,
+    real: depreciation + r.addOns + r.tax + interestPaid + runningTotal,
+    cash: cumulative(v, r, M)
+  };
 }
 
 // Cash spent by the end of month m: down payment + loan payments made so far + running costs.
@@ -140,7 +242,7 @@ function cumulative(v, r, m) {
   return v.downPayment + r.payment * Math.min(m, v.loanTerm) + r.running * m;
 }
 
-function forecastOwnership(vehicle, year, annualDistance, price) {
+function forecastOwnership(vehicle, age, annualDistance, price, spec) {
   const [, , vehicleClass, , , fuelCode, liquid, electric, blended] = vehicle;
   const fuel = fuels[fuelCode];
   const monthlyKm = annualDistance / 12;
@@ -148,28 +250,50 @@ function forecastOwnership(vehicle, year, annualDistance, price) {
   const liquidCost = liquid ? (liquid * (1 - electricShare) + blended * electricShare) * fuel.rate : 0;
   const energy = (liquidCost + electric * electricShare * electricityRate) * monthlyKm / 100;
 
-  const age = Math.max(0, new Date().getFullYear() - Number(year));
+  // Budgeting formulas. With specifications they use the model's own power, weight and engine size;
+  // without them they fall back to a broad vehicle class.
   const largeVehicle = /utility|pickup|van/i.test(vehicleClass);
-  const insurance = Math.min(350, 110 + price * 0.0015 + (largeVehicle ? 20 : 0));
-  const maintenance = (fuelCode === 'B' ? 25 : 35) + monthlyKm * (largeVehicle ? 0.04 : 0.025);
-  const tires = monthlyKm * (largeVehicle ? 0.025 : 0.018);
-  const repair = 25 + Math.min(age, 20) * 5 + monthlyKm * 0.012 + (largeVehicle ? 15 : 0);
+  const specBased = [];
+  let powerLoad = 0;
+  if (spec?.hp) {
+    // More power for the weight costs more to insure: about 110 hp per tonne is a typical compact car.
+    powerLoad = spec.kg ? clamp((spec.hp / (spec.kg / 1000) - 110) * 0.35, -10, 60) : clamp((spec.hp - 160) * 0.15, -10, 60);
+    specBased.push('insurance');
+  }
+  const insurance = Math.min(350, 110 + price * 0.0015 + powerLoad + (largeVehicle ? 20 : 0));
+  let perKm = largeVehicle ? 0.04 : 0.025;
+  if (spec?.cylinders) { perKm = 0.02 + spec.cylinders * 0.0025; specBased.push('maintenance'); }
+  const maintenance = (fuelCode === 'B' ? 25 : 35) + monthlyKm * perKm;
+  let tireRate = largeVehicle ? 0.025 : 0.018;
+  if (spec?.kg) { tireRate = 0.006 + spec.kg * 0.00001; specBased.push('tires'); }
+  const tires = monthlyKm * tireRate;
+  const repairs = 25 + Math.min(age, 20) * 5 + monthlyKm * 0.012 + (largeVehicle ? 15 : 0);
 
   const assumptions = [
-    `${annualDistance.toLocaleString('en-CA')} km/year`,
+    `${annualDistance.toLocaleString('en-CA')} km a year`,
     liquid ? `${fuel.name.toLowerCase()} at ${money(fuel.rate)}/${fuel.unit}` : '',
     electric ? `electricity at ${money(electricityRate)}/kWh` : '',
-    electric && liquid ? `${plugInChargeShare * 100}% of distance in charge-depleting mode` : '',
+    electric && liquid ? `${plugInChargeShare * 100}% of distance on battery` : '',
   ].filter(Boolean);
-  return { fuel: energy, insurance, maintenance, tires, repairs: repair, assumptions, parking: 0, tickets: 0, other: 0 };
+  return { fuel: energy, insurance, maintenance, tires, repairs, assumptions, specBased };
 }
 
 function results() {
+  const M = state.horizon * 12;
+  const income = Number(state.income);
   return state.vehicles.map((veh, index) => {
     const parsed = parseVehicle(veh);
-    const r = parsed.ok ? estimate(parsed.values) : null;
-    const ok = !!r && Object.values(r).every(Number.isFinite);
-    return { veh, index, name: vehicleName(veh), color: VEHICLE_COLORS[veh.slot], v: parsed.values, invalid: parsed.invalid, r: ok ? r : null };
+    let r = parsed.ok ? estimate(parsed.values) : null;
+    let p = r ? period(parsed.values, r, M) : null;
+    if (!r || ![...Object.values(r), ...Object.values(p)].every(Number.isFinite)) { r = null; p = null; }
+    return {
+      veh, index, name: vehicleName(veh), color: VEHICLE_COLORS[veh.slot],
+      v: parsed.values, invalid: parsed.invalid, sources: parsed.sources, forecast: parsed.forecast,
+      r, p, cash: p ? p.cash : null,
+      spec: specFor(veh),
+      dealer: DEALERS[veh.dealer] || null,
+      share: r && income > 0 ? r.total / income : null
+    };
   });
 }
 
@@ -218,9 +342,12 @@ $('add-vehicle').addEventListener('click', () => {
   const used = new Set(state.vehicles.map(v => v.slot));
   const slot = [0, 1, 2].find(s => !used.has(s));
   const current = activeVehicle();
-  const copy = makeVehicle(slot, `Vehicle ${VEHICLE_LETTERS[slot]}`, current.values);
-  copy.lookup = current.lookup && { ...current.lookup };
-  copy.distance = current.distance;
+  const copy = makeVehicle(slot, `Vehicle ${VEHICLE_LETTERS[slot]}`, current.values, {
+    manual: [...current.manual],
+    lookup: current.lookup && { ...current.lookup },
+    distance: current.distance,
+    dealer: current.dealer
+  });
   state.vehicles.push(copy);
   selectVehicle(state.vehicles.length - 1);
   $('vehicle-name').focus();
@@ -239,21 +366,31 @@ $('remove-vehicle').addEventListener('click', () => {
 
 function fieldHTML([id, label]) {
   const isTerm = id === 'loanTerm';
+  const extra = id === 'quote' ? ' placeholder="Not quoted yet"' : '';
   return `<div class="field">
     <label for="${id}">${label}</label>
-    <input id="${id}" name="${id}" type="number" inputmode="decimal" min="${isTerm ? 1 : 0}" step="${isTerm ? 1 : '0.01'}" aria-describedby="${id}-error">
+    <input id="${id}" name="${id}" type="number" inputmode="decimal" min="${isTerm ? 1 : 0}" step="${isTerm ? 1 : '0.01'}" aria-describedby="${id}-error"${extra}>
     <span class="field-error" id="${id}-error"></span>
   </div>`;
 }
-$('purchase-fields').innerHTML = PURCHASE.map(fieldHTML).join('');
+$('deal-fields').innerHTML = DEAL.map(fieldHTML).join('');
+$('cost-rows').innerHTML = OWNERSHIP.map(([id, label]) => `<div class="cost-row">
+    <label for="${id}">${label}</label>
+    <div class="money-input"><input id="${id}" name="${id}" type="number" inputmode="decimal" min="0" step="1" aria-describedby="${id}-src ${id}-error"><span>/ month</span></div>
+    <span class="src" id="${id}-src"></span>
+    <button type="button" class="link-btn" data-reset="${id}" hidden>Use estimate</button>
+    <span class="field-error" id="${id}-error"></span>
+  </div>`).join('');
 $('preset').insertAdjacentHTML('beforeend', Object.keys(PRESETS).map(name => `<option>${esc(name)}</option>`).join(''));
+$('dealer').replaceChildren(new Option('Not chosen yet', ''), ...Object.entries(DEALERS).map(([key, d]) => new Option(`${d.name} · ${d.kind}`, key)));
 
 function renderForm() {
   const veh = activeVehicle();
   $('vehicle-name').value = veh.name;
-  PURCHASE.forEach(([id]) => { $(id).value = veh.values[id]; });
+  [...DEAL_IDS, 'age'].forEach(id => { $(id).value = veh.values[id]; });
   $('distance').value = veh.distance;
-  const rating = catalog[veh.lookup?.year]?.[veh.lookup?.index];
+  $('dealer').value = veh.dealer;
+  const rating = ratingFor(veh);
   $('year').value = veh.lookup?.year || '';
   renderLookup(rating?.[0] ?? veh.lookup?.make, rating?.[1] ?? veh.lookup?.model, veh.lookup?.index ?? (veh.lookup ? '' : undefined));
   $('preset').value = '';
@@ -267,13 +404,34 @@ $('calculator').addEventListener('input', e => {
     veh.name = e.target.value;
     const tabName = document.querySelector(`#tab-${state.active} .tab-name`);
     if (tabName) tabName.textContent = vehicleName(veh);
+  } else if (OWNERSHIP_IDS.includes(id)) {
+    veh.values[id] = e.target.value;
+    if (!veh.manual.includes(id)) veh.manual.push(id);
   } else if (FIELD_IDS.includes(id)) {
     veh.values[id] = e.target.value;
   } else if (id === 'distance') {
     veh.distance = e.target.value;
+  } else if (id.startsWith('ti-')) {
+    renderEstimator();
+    return;
   } else {
     return;
   }
+  update();
+});
+
+// "Use estimate" puts a running cost back on the forecast.
+$('cost-rows').addEventListener('click', e => {
+  const id = e.target.dataset?.reset;
+  if (!id) return;
+  const veh = activeVehicle();
+  veh.manual = veh.manual.filter(x => x !== id);
+  update();
+  $(id).focus();
+});
+
+$('dealer').addEventListener('change', e => {
+  activeVehicle().dealer = e.target.value;
   update();
 });
 
@@ -281,8 +439,9 @@ $('preset').addEventListener('change', e => {
   const name = e.target.value;
   if (!PRESETS[name]) return;
   const veh = activeVehicle();
-  FIELD_IDS.forEach(id => { veh.values[id] = String(PRESETS[name][id]); });
+  FIELD_IDS.forEach(id => { veh.values[id] = String(PRESETS[name][id] ?? (id === 'quote' ? '' : 0)); });
   veh.name = name;
+  veh.manual = [];
   veh.lookup = null;
   veh.distance = DISTANCE_DEFAULT;
   renderTabs();
@@ -294,8 +453,42 @@ function fieldMessage(id) {
   if (id === 'distance') return 'Enter a whole number of kilometres of 0 or more.';
   if (id === 'loanTerm') return 'Enter a whole number of months from 1 to 600.';
   if (id === 'interestRate' || id === 'taxRate') return 'Enter a percentage from 0 to 100.';
+  if (id === 'age') return 'Enter an age from 0 to 60 years.';
   return 'Enter an amount of 0 or more.';
 }
+
+/* ---------- Trade-in estimator (sample curve) ---------- */
+
+function tradeInEstimate() {
+  const priceNew = Number($('ti-new').value), age = Number($('ti-age').value), km = Number($('ti-km').value);
+  const condition = Number($('ti-condition').value);
+  if (![priceNew, age, km].every(n => Number.isFinite(n) && n >= 0) || !priceNew || age > 60) return null;
+  // Each 10,000 km above or below a typical 18,000 km a year moves the value by about 2%.
+  const distance = clamp(1 - ((km - 18000 * age) / 10000) * 0.02, 0.7, 1.15);
+  const privateSale = priceNew * retention(age) * distance * condition;
+  const dealerOffer = privateSale * 0.85;
+  const range = n => [Math.round(n * 0.92 / 100) * 100, Math.round(n * 1.08 / 100) * 100];
+  return { dealer: range(dealerOffer), privateSale: range(privateSale), mid: Math.round(dealerOffer / 100) * 100 };
+}
+
+function renderEstimator() {
+  const est = tradeInEstimate();
+  $('ti-use').disabled = !est;
+  $('ti-use').textContent = est ? `Use ${money0(est.mid)} as my trade-in` : 'Use this as my trade-in';
+  $('ti-result').innerHTML = est
+    ? `<div><span>A dealer might offer</span><strong>${money0(est.dealer[0])} to ${money0(est.dealer[1])}</strong></div>
+       <div><span>Selling it privately</span><strong>${money0(est.privateSale[0])} to ${money0(est.privateSale[1])}</strong></div>
+       <p>Dealers usually offer less than a private sale because they resell the vehicle. Knowing both numbers tells you what a fair offer looks like.</p>`
+    : '<p>Enter the price when new, age and odometer reading to see an estimate.</p>';
+}
+
+$('ti-use').addEventListener('click', () => {
+  const est = tradeInEstimate();
+  if (!est) return;
+  activeVehicle().values.tradeIn = String(est.mid);
+  $('tradeIn').value = est.mid;
+  update();
+});
 
 /* ---------- Vehicle lookup ---------- */
 
@@ -337,7 +530,11 @@ for (const id of ['year', 'make', 'model', 'configuration']) {
     const year = $('year').value;
     const index = $('configuration').value;
     veh.lookup = year ? { year, make: $('make').value, model: $('model').value, index: index === '' ? null : Number(index) } : null;
-    const rating = veh.lookup && catalog[year]?.[veh.lookup.index];
+    if (id === 'year' && year) {
+      veh.values.age = String(Math.max(0, new Date().getFullYear() - Number(year)));
+      $('age').value = veh.values.age;
+    }
+    const rating = ratingFor(veh);
     if (rating) {
       veh.name = `${year} ${rating[0]} ${rating[1]}`;
       $('vehicle-name').value = veh.name;
@@ -351,55 +548,177 @@ for (const id of ['year', 'make', 'model', 'configuration']) {
 
 function update() {
   const all = results();
-  renderSummary(all[state.active]);
+  const res = all[state.active];
+  renderFields(res);
+  renderQuoteCheck(res);
+  renderDealer(res);
+  renderReceipt(res);
   renderComparison(all);
   scheduleHashSave();
 }
 
-function renderSummary(res) {
-  [...PURCHASE.map(([id]) => id), 'distance'].forEach(id => {
+// Validation messages, running-cost values and the label saying where each figure came from.
+function renderFields(res) {
+  [...DEAL_IDS, 'age', 'distance', ...OWNERSHIP_IDS].forEach(id => {
     const bad = res.invalid.has(id);
     $(id).setAttribute('aria-invalid', bad);
     $(`${id}-error`).textContent = bad ? fieldMessage(id) : '';
   });
-  $('assumptions').textContent = '';
-  $('summary-title').textContent = `${res.name}: estimated monthly cash cost`;
-  if (!res.r) {
-    $('total').textContent = '—';
-    $('financed').textContent = '—';
-    $('interest').textContent = '—';
-    $('breakdown').innerHTML = '';
-    $('difference').textContent = '';
-    $('difference').hidden = true;
-    $('status').textContent = res.invalid.size
-      ? 'Check the highlighted fields to see an estimate.'
-      : res.veh.lookup && !catalog[res.veh.lookup.year]?.[res.veh.lookup.index]
-        ? 'Choose a vehicle configuration to see its forecast.'
-        : 'Please enter smaller values to calculate an estimate.';
-    return;
-  }
-  const { r, v } = res;
-  $('total').textContent = money(r.total);
-  $('financed').textContent = money(r.financed);
-  $('interest').textContent = money(r.interest);
-  $('status').textContent = v.assumptions ? 'Forecast based on the selected vehicle.' : 'Illustrative or saved ownership values. Choose a vehicle for a forecast.';
-  if (v.assumptions) {
-    $('assumptions').textContent = `Energy assumptions: ${v.assumptions.join(' · ')}. The unexpected repair reserve is ${money(v.repairs * 12)} per year and is included in the total.`;
-  }
-  $('breakdown').innerHTML = CATEGORIES.map(c => `<div class="row"><span><i class="key" style="background:${c.color}"></i>${c.label}</span><strong>${money(c.get(v, r))}</strong></div>`).join('');
-  $('difference').hidden = false;
-  $('difference').textContent = r.payment > 0
-    ? `That's ${money(r.running)} more per month than the loan payment alone.`
-    : `No loan payment. Running costs alone are ${money(r.running)} per month.`;
+  OWNERSHIP_IDS.forEach(id => {
+    const source = res.sources[id];
+    const manual = source === 'yours';
+    const input = $(id);
+    if (document.activeElement !== input) {
+      input.value = manual || !Number.isFinite(res.v[id]) ? res.veh.values[id] : plain(res.v[id]);
+    }
+    const tag = $(`${id}-src`);
+    tag.textContent = SOURCE_LABELS[source];
+    tag.className = `src src-${source}`;
+    document.querySelector(`[data-reset="${id}"]`).hidden = !(manual && res.forecast && FORECAST_IDS.includes(id));
+  });
+  const lookup = res.veh.lookup;
+  $('assumptions').textContent = res.forecast
+    ? `Forecast assumes ${res.forecast.assumptions.join(' · ')}.`
+    : lookup && !ratingFor(res.veh)
+      ? 'Finish choosing a make, model and configuration to replace the example values with a forecast for that vehicle.'
+      : 'Choose a vehicle in step 01 to replace the example values with a forecast for that vehicle.';
+  const spec = res.spec;
+  $('spec-line').textContent = spec
+    ? `Typical for this model and engine size: ${specSummary(spec).join(' · ')}. Our estimates use these figures.`
+    : ratingFor(res.veh)
+      ? 'We have no specifications for this vehicle, so the estimates use its vehicle class instead.'
+      : '';
 }
 
-/* ---------- Comparison: tiles, insight, charts, table ---------- */
+function specSummary(spec) {
+  return [
+    spec.hp && `${spec.hp} hp`,
+    spec.kg && `${spec.kg.toLocaleString('en-CA')} kg`,
+    spec.cylinders && `${spec.cylinders} cylinders`,
+    spec.seats && `${spec.seats} seats`,
+    spec.accel && `0 to 100 km/h in ${spec.accel} s`,
+  ].filter(Boolean);
+}
+
+function renderQuoteCheck(res) {
+  const el = $('quote-check');
+  const { price, quote } = res.v;
+  if (res.invalid.has('price') || res.invalid.has('quote')) { el.className = 'check'; el.innerHTML = ''; return; }
+  if (quote === null) {
+    el.className = 'check check-idle';
+    el.innerHTML = '<strong>Quote check</strong><p>When the dealer gives you a quote, enter it above. We\'ll check it against the advertised price.</p>';
+    return;
+  }
+  const gap = quote - price;
+  if (gap > 0.005) {
+    el.className = 'check check-warn';
+    el.innerHTML = `<strong>⚠ The quote is ${money0(gap)} over the advertised price</strong>
+      <p>In Alberta, an advertised price must already include every fee except GST and financing costs. Ask the dealer to itemize the difference and question any "mandatory" add-on. All-in pricing problems can be reported to AMVIC, the province's vehicle industry regulator.</p>`;
+  } else if (gap < -0.005) {
+    el.className = 'check check-good';
+    el.innerHTML = `<strong>✓ The quote is ${money0(-gap)} below the advertised price</strong><p>The dealer has taken money off. Check that nothing was removed from the vehicle or the warranty to get there.</p>`;
+  } else {
+    el.className = 'check check-good';
+    el.innerHTML = '<strong>✓ The quote matches the advertised price</strong><p>No fees have been added on top of the ad, which is what Alberta\'s all-in pricing rule requires.</p>';
+  }
+}
+
+function renderDealer(res) {
+  const el = $('dealer-card');
+  const d = res.dealer;
+  if (!d) {
+    el.innerHTML = '<p class="empty">Choose who is selling the vehicle to see their reputation next to the cost.</p>';
+    return;
+  }
+  if (d.isPrivate) {
+    el.innerHTML = `<div class="dealer-head">
+        <div><h3>${esc(d.name)}</h3><p class="dealer-kind">${esc(d.kind)}</p></div>
+        <span class="verdict verdict-mixed">No track record</span>
+      </div>
+      <p class="dealer-line">A private seller has no reviews to consolidate and is not a licensed dealer, so dealer rules such as all-in pricing don't apply.</p>
+      <div class="dealer-lists"><div><h4>Before you buy</h4><ul>
+        <li>Pay for an independent mechanical inspection</li>
+        <li>Run a lien search and a vehicle history report</li>
+        <li>Private sales in Alberta usually have no GST, so set the sales tax rate to 0</li>
+      </ul></div></div>`;
+    return;
+  }
+  const sources = d.sources.map(([site, score, count]) => `<div class="source-row">
+      <span>${esc(site)}</span>
+      <span class="meter" aria-hidden="true"><i style="width:${(score / 5) * 100}%"></i></span>
+      <strong>${score.toFixed(1)}</strong><small>${count.toLocaleString('en-CA')} reviews</small>
+    </div>`).join('');
+  const list = items => items.map(t => `<li>${esc(t)}</li>`).join('');
+  el.innerHTML = `<div class="dealer-head">
+      <div><h3>${esc(d.name)}</h3><p class="dealer-kind">${esc(d.kind)} · AMVIC licence active</p></div>
+      <span class="verdict verdict-${d.verdict}">${VERDICTS[d.verdict]}</span>
+    </div>
+    <div class="dealer-score">
+      <div class="score"><strong>${d.score.toFixed(1)}</strong><span>out of 5</span></div>
+      <div class="score-detail">
+        <p>${d.reviews.toLocaleString('en-CA')} reviews from ${d.sources.length} sites, in one place</p>
+        ${sources}
+      </div>
+    </div>
+    <p class="dealer-line"><strong>${d.priceMatch}%</strong> of reviewers who mentioned price said the final bill matched the advertised price.</p>
+    <div class="dealer-lists">
+      <div><h4>What reviewers praise</h4><ul>${list(d.praise)}</ul></div>
+      <div><h4>What to watch for</h4><ul>${list(d.watch)}</ul></div>
+    </div>
+    <p class="sample-flag">Sample data: a fictional dealer for this prototype.</p>`;
+}
+
+/* ---------- The receipt (active vehicle) ---------- */
+
+function renderReceipt(res) {
+  const H = years(state.horizon);
+  $('receipt-title').textContent = res.name;
+  const body = $('receipt-body');
+  const bar = $('mobile-total');
+  if (!res.r) {
+    body.innerHTML = `<p class="receipt-msg">${res.invalid.size
+      ? 'Check the highlighted fields to print this receipt.'
+      : 'Please enter smaller values to print this receipt.'}</p>`;
+    $('sr-status').textContent = '';
+    bar.textContent = `${res.name}: check the highlighted fields`;
+    return;
+  }
+  const { r, p, v } = res;
+  const M = state.horizon * 12;
+  const line = (label, value, cls = '') => `<div class="r-line ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
+  const addOns = r.addOns > 0.005 ? line('Dealer add-ons ⚠', money0(r.addOns), 'r-flag')
+    : r.addOns < -0.005 ? line('Dealer discount', `−${money0(-r.addOns)}`)
+    : line('Dealer add-ons', money0(0));
+  const perMonth = p.real / M;
+  body.innerHTML = `
+    ${line('Sticker price', money0(v.price), 'r-muted')}
+    <p class="r-aside">the number buyers compare</p>
+    <hr>
+    <p class="r-head">What it really costs over ${H} <a href="#horizon">change</a></p>
+    ${line('Value it loses', money0(p.depreciation))}
+    ${addOns}
+    ${line('GST / sales tax', money0(r.tax))}
+    ${line('Financing interest', money0(p.interestPaid))}
+    ${CATEGORIES.slice(1).map(c => line(c.label, money0(c.get(v, r) * M))).join('')}
+    <hr class="double">
+    ${line('TOTAL REAL COST', money0(p.real), 'r-total')}
+    <p class="r-callout">That's about <strong>${money0(perMonth)} a month</strong>. ${r.payment > 0
+      ? `The loan payment on its own is ${money0(r.payment)}.`
+      : 'There is no loan payment to compare it with.'}</p>
+    <hr>
+    ${line('Out of pocket each month', money0(r.total))}
+    ${line(`Still owed after ${H}`, money0(p.owed), p.owed > 0.5 ? 'r-flag' : '')}
+    ${line('Vehicle then worth about', money0(p.resale))}
+    ${res.dealer ? line('Sold by', esc(res.dealer.name) + (res.dealer.score ? ` · ${res.dealer.score.toFixed(1)}/5` : '')) : ''}`;
+  $('sr-status').textContent = `${res.name}: real cost ${money0(p.real)} over ${H}, about ${money0(perMonth)} a month.`;
+  bar.innerHTML = `<span>${esc(res.name)}</span><strong>${money0(p.real)} over ${H}</strong><em>See receipt</em>`;
+}
+
+/* ---------- Comparison: verdict, tiles, charts, table ---------- */
 
 function renderComparison(all) {
   const valid = all.filter(x => x.r);
-  const H = state.horizon * 12;
-  valid.forEach(x => { x.cash = cumulative(x.v, x.r, H); });
-
+  $('horizon-value').textContent = years(state.horizon);
   renderInsight(all, valid);
   renderTiles(all, valid);
   renderBarChart(valid);
@@ -414,36 +733,60 @@ function lowest(list, key) {
 
 function renderInsight(all, valid) {
   const el = $('insight');
+  const H = years(state.horizon);
+  const points = [];
   if (all.length < 2) {
-    el.textContent = 'Add another vehicle to compare. Try a used option or a different trim.';
-    return;
-  }
-  if (valid.length < 2) {
+    el.textContent = 'Add another vehicle to compare. Try a used option or a different dealer.';
+  } else if (valid.length < 2) {
     el.textContent = 'Fix the highlighted fields to compare your vehicles.';
-    return;
+  } else {
+    const byReal = [...valid].sort((a, b) => a.p.real - b.p.real);
+    const cheap = byReal[0], dear = byReal[byReal.length - 1];
+    const gap = dear.p.real - cheap.p.real;
+    el.textContent = gap < 1
+      ? `Over ${H}, these vehicles really cost about the same.`
+      : `Over ${H}, ${cheap.name} really costs about ${money0(gap)} less than ${dear.name}.`;
+    const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
+    if (gap >= 1 && byMonth[0] !== cheap) {
+      points.push(`${byMonth[0].name} takes the least out of pocket each month, but ${cheap.name} costs less once lost value and interest are counted.`);
+    }
+    const cs = cheap.dealer?.score, ds = dear.dealer?.score;
+    if (gap >= 1 && cs && ds && Math.abs(cs - ds) >= 0.3) {
+      points.push(cs > ds
+        ? `${cheap.name} also comes from the dealer with the stronger reputation (${cs.toFixed(1)} against ${ds.toFixed(1)} out of 5).`
+        : `${dear.name} comes from the dealer with the stronger reputation (${ds.toFixed(1)} against ${cs.toFixed(1)} out of 5). Weigh that against the savings.`);
+    }
   }
-  const byCash = [...valid].sort((a, b) => a.cash - b.cash);
-  const cheap = byCash[0], dear = byCash[byCash.length - 1];
-  const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
-  let text = `Over ${years(state.horizon)}, ${cheap.name} would cost about ${money0(dear.cash - cheap.cash)} less in cash than ${dear.name}.`;
-  if (byMonth[0] !== cheap) {
-    text += ` ${byMonth[0].name} has the lowest monthly cost, but ${cheap.name} comes out ahead over this period.`;
-  }
-  el.textContent = text;
+  valid.forEach(x => {
+    if (x.r.addOns > 0.005) points.push(`${x.name}: the dealer's quote is ${money0(x.r.addOns)} over the advertised price.`);
+    if (x.p.owed > 0.5) points.push(`${x.name}: ${money0(x.p.owed)} would still be owed on the loan after ${H}.`);
+    if (x.share !== null && x.share > BUDGET_SHARE) points.push(`${x.name} would take ${Math.round(x.share * 100)}% of your take-home pay. A common rule of thumb keeps all car costs under about ${BUDGET_SHARE * 100}%.`);
+    if (x.dealer?.isPrivate) points.push(`${x.name}: a private sale has no reviews or dealer protections, so get an inspection first.`);
+  });
+  $('insight-points').innerHTML = points.map(t => `<li>${esc(t)}</li>`).join('');
 }
 
 function renderTiles(all, valid) {
-  const best = lowest(valid, x => x.r.total);
+  const best = lowest(valid, x => x.p.real);
+  const H = years(state.horizon);
   $('tiles').innerHTML = all.map(x => {
     let sub;
+    const chips = [];
     if (!x.r) sub = 'Check the highlighted fields';
-    else if (!best) sub = `${money0(x.cash)} cash over ${years(state.horizon)}`;
-    else if (Math.abs(x.r.total - best.r.total) < 0.005) sub = valid.every(y => Math.abs(y.r.total - best.r.total) < 0.005) ? 'Same monthly cost as the others' : '✓ Lowest monthly cost';
-    else sub = `+${money(x.r.total - best.r.total)}/mo vs ${esc(best.name)}`;
+    else {
+      if (!best) sub = `${money0(x.p.real / (state.horizon * 12))} a month, all in`;
+      else if (Math.abs(x.p.real - best.p.real) < 1) sub = valid.every(y => Math.abs(y.p.real - best.p.real) < 1) ? 'Same real cost as the others' : '✓ Lowest real cost';
+      else sub = `+${money0(x.p.real - best.p.real)} vs ${esc(best.name)}`;
+      chips.push(`${money0(x.r.total)}/mo out of pocket`);
+      if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller · no track record');
+      if (x.r.addOns > 0.005) chips.push(`⚠ Quote ${money0(x.r.addOns)} over ad`);
+      if (x.share !== null) chips.push(`${x.share > BUDGET_SHARE ? '⚠ ' : ''}${Math.round(x.share * 100)}% of take-home pay`);
+    }
     return `<button type="button" class="tile${x.index === state.active ? ' is-active' : ''}" data-index="${x.index}" aria-label="Edit ${esc(x.name)}">
       <span class="tile-name"><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}</span>
-      <span class="tile-value">${x.r ? money(x.r.total) : '—'}<small> / month</small></span>
+      <span class="tile-value">${x.r ? money0(x.p.real) : '—'}<small> real cost over ${H}</small></span>
       <span class="tile-sub">${sub}</span>
+      <span class="chips">${chips.map(c => `<span class="chip${c.startsWith('⚠') ? ' chip-warn' : ''}">${esc(c)}</span>`).join('')}</span>
     </button>`;
   }).join('');
 }
@@ -508,7 +851,6 @@ let lineModel = null; // kept for the hover layer
 
 function renderLineChart(valid) {
   const el = $('line-chart');
-  $('horizon-value').textContent = years(state.horizon);
   $('line-legend').innerHTML = valid.length > 1
     ? valid.map(x => `<li><i class="line-key" style="background:${x.color}"></i>${esc(x.name)}</li>`).join('')
     : '';
@@ -525,7 +867,7 @@ function renderLineChart(valid) {
   const x = mo => m.left + (mo / M) * pw;
   const y = val => m.top + ph - (val / top) * ph;
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cumulative cash cost over ${years(state.horizon)} for ${valid.map(v => esc(v.name)).join(', ')}. Values are listed in the full comparison table.">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cash paid out over ${years(state.horizon)} for ${valid.map(v => esc(v.name)).join(', ')}. Values are listed in the full comparison table.">`;
   ticks.forEach(t => {
     svg += `<line class="${t === 0 ? 'baseline' : 'grid'}" x1="${m.left}" x2="${m.left + pw}" y1="${y(t)}" y2="${y(t)}"/>`;
     svg += `<text class="tick" x="${m.left - 8}" y="${y(t) + 4}" text-anchor="end">${tickLabel(t, top)}</text>`;
@@ -624,26 +966,41 @@ function showTip(html, cx, cy) {
 function hideTip() { $('tooltip').hidden = true; }
 
 function renderTable(all, valid) {
-  const H = state.horizon;
+  const H = years(state.horizon);
   const cell = (x, fn) => (x.r ? fn(x) : '—');
+  const dealerCell = x => (!x.dealer ? 'Not chosen' : x.dealer.score ? `${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller');
   const metrics = [
-    { label: 'Vehicle price', fn: x => money0(x.v.price), field: 'price' },
+    { label: 'Advertised price', fn: x => money0(x.v.price), field: 'price' },
+    { label: "Dealer's quote", fn: x => (x.v.quote === null ? 'Not quoted yet' : money0(x.v.quote) + (x.r.addOns > 0.005 ? ` <span class="warn">⚠ +${money0(x.r.addOns)}</span>` : '')) },
+    { label: 'Dealer reputation (sample)', fn: dealerCell, always: true },
     { label: 'Amount financed', fn: x => money0(x.r.financed) },
     { label: 'Loan term', fn: x => `${x.v.loanTerm} months`, field: 'loanTerm' },
     { label: 'Monthly loan payment', fn: x => money(x.r.payment) },
     { label: 'Monthly running costs', fn: x => money(x.r.running), key: x => x.r.running },
-    { label: 'Total monthly cost', fn: x => money(x.r.total), key: x => x.r.total, strong: true },
-    { label: 'Interest over the loan', fn: x => money0(x.r.interest), key: x => x.r.interest },
-    { label: `Cash out over ${years(H)}`, fn: x => money0(x.cash), key: x => x.cash, strong: true }
+    { label: 'Out of pocket each month', fn: x => money(x.r.total), key: x => x.r.total, strong: true },
+    ...(valid.some(x => x.share !== null) ? [{ label: 'Share of take-home pay', fn: x => `${Math.round(x.share * 100)}%${x.share > BUDGET_SHARE ? ' <span class="warn">⚠ high</span>' : ''}` }] : []),
+    { label: 'Interest over the full loan', fn: x => money0(x.r.interest), key: x => x.r.interest },
+    { label: `Cash paid out over ${H}`, fn: x => money0(x.p.cash), key: x => x.p.cash },
+    { label: `Still owed after ${H}`, fn: x => money0(x.p.owed) },
+    { label: `Vehicle worth after ${H}`, fn: x => money0(x.p.resale) },
+    { label: `Real cost over ${H}`, fn: x => money0(x.p.real), key: x => x.p.real, strong: true },
+    ...(all.some(x => x.spec) ? [
+      { group: 'What you get for it · typical for the model and engine' },
+      { label: 'Power', fn: x => (x.spec?.hp ? `${x.spec.hp} hp` : '—'), always: true },
+      { label: '0 to 100 km/h', fn: x => (x.spec?.accel ? `${x.spec.accel} s` : '—'), always: true },
+      { label: 'Seats', fn: x => x.spec?.seats || '—', always: true },
+      { label: 'Curb weight', fn: x => (x.spec?.kg ? `${x.spec.kg.toLocaleString('en-CA')} kg` : '—'), always: true }
+    ].filter(mt => mt.group || all.some(x => mt.fn(x) !== '—')) : [])
   ];
   const head = `<thead><tr><th scope="col"><span class="sr-only">Metric</span></th>${all.map(x =>
     `<th scope="col"><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}</th>`).join('')}</tr></thead>`;
   const body = metrics.map(mt => {
+    if (mt.group) return `<tr class="group"><th scope="rowgroup" colspan="${all.length + 1}">${mt.group}</th></tr>`;
     const best = mt.key ? lowest(valid, mt.key) : null;
     // Only flag a winner when there is a real difference.
     const tie = best && valid.every(x => Math.abs(mt.key(x) - mt.key(best)) < 0.005);
     return `<tr${mt.strong ? ' class="strong"' : ''}><th scope="row">${mt.label}</th>${all.map(x => {
-      const val = mt.field ? (x.invalid.has(mt.field) ? '—' : mt.fn(x)) : cell(x, mt.fn);
+      const val = mt.always ? mt.fn(x) : mt.field ? (x.invalid.has(mt.field) ? '—' : mt.fn(x)) : cell(x, mt.fn);
       const flag = best && !tie && x.r && Math.abs(mt.key(x) - mt.key(best)) < 0.005 ? ' <span class="best">✓ lowest</span>' : '';
       return `<td>${val}${flag}</td>`;
     }).join('')}</tr>`;
@@ -653,7 +1010,24 @@ function renderTable(all, valid) {
 
 $('horizon').addEventListener('input', e => {
   state.horizon = Number(e.target.value);
-  renderComparison(results());
+  update();
+});
+
+$('income').addEventListener('input', e => {
+  state.income = e.target.value;
+  update();
+});
+
+/* ---------- Design notes (presentation layer) ---------- */
+
+function applyNotes() {
+  document.body.classList.toggle('notes-on', state.notes);
+  $('notes-toggle').setAttribute('aria-pressed', state.notes);
+  $('notes-toggle').textContent = `Design notes: ${state.notes ? 'on' : 'off'}`;
+}
+$('notes-toggle').addEventListener('click', () => {
+  state.notes = !state.notes;
+  applyNotes();
   scheduleHashSave();
 });
 
@@ -663,12 +1037,30 @@ function encodeState() {
   const data = {
     a: state.active,
     h: state.horizon,
-    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: FIELD_IDS.map(id => veh.values[id]), l: veh.lookup, d: veh.distance }))
+    i: state.income,
+    n: state.notes ? 1 : 0,
+    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
   bytes.forEach(b => { bin += String.fromCharCode(b); });
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Share links store a row position in the catalog. If the catalog has changed since the link was made,
+// fall back to the first row with the same make and model.
+function restoreLookup(l) {
+  if (!l || !Object.hasOwn(catalog, l.year)) return null;
+  const year = String(l.year), make = String(l.make || ''), model = String(l.model || '');
+  let index = Number.isInteger(l.index) ? l.index : null;
+  if (index !== null) {
+    const row = catalog[year][index];
+    if (!row || row[0] !== make || row[1] !== model) {
+      const found = catalog[year].findIndex(r => r[0] === make && r[1] === model);
+      index = found === -1 ? null : found;
+    }
+  }
+  return { year, make, model, index };
 }
 
 function loadFromHash() {
@@ -679,24 +1071,32 @@ function loadFromHash() {
     const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
     const seen = new Set();
     const vehicles = (data.v || []).slice(0, MAX_VEHICLES).filter(v => {
-      const ok = [0, 1, 2].includes(v.s) && !seen.has(v.s) && Array.isArray(v.f) && v.f.length === FIELD_IDS.length;
+      const legacy = Array.isArray(v.f) && v.f.length === LEGACY_FIELD_IDS.length;
+      const ok = [0, 1, 2].includes(v.s) && !seen.has(v.s) && (legacy || (v.f && typeof v.f === 'object' && !Array.isArray(v.f)));
       if (ok) seen.add(v.s);
       return ok;
     }).map(v => {
+      const saved = Array.isArray(v.f) ? Object.fromEntries(LEGACY_FIELD_IDS.map((id, i) => [id, v.f[i]])) : v.f;
+      const lookup = restoreLookup(v.l);
       const values = {};
-      FIELD_IDS.forEach((id, i) => { values[id] = String(v.f[i]).slice(0, 20); });
-      const lookup = v.l && Object.hasOwn(catalog, v.l.year) ? {
-        year: String(v.l.year),
-        make: String(v.l.make || ''),
-        model: String(v.l.model || ''),
-        index: Number.isInteger(v.l.index) ? v.l.index : null,
-      } : null;
-      return { slot: v.s, name: String(v.n || '').slice(0, 40), values, lookup, distance: String(v.d ?? DISTANCE_DEFAULT).slice(0, 20) };
+      FIELD_IDS.forEach(id => {
+        const fallback = id === 'quote' ? '' : id === 'age' && lookup ? Math.max(0, new Date().getFullYear() - Number(lookup.year)) : 0;
+        values[id] = String(saved[id] ?? fallback).slice(0, 20);
+      });
+      return {
+        slot: v.s,
+        name: String(v.n || '').slice(0, 40),
+        values,
+        manual: Array.isArray(v.m) ? v.m.filter(id => OWNERSHIP_IDS.includes(id)) : [],
+        lookup,
+        distance: String(v.d ?? DISTANCE_DEFAULT).slice(0, 20),
+        dealer: Object.hasOwn(DEALERS, v.dl) ? v.dl : ''
+      };
     });
     if (!vehicles.length) return null;
     const horizon = Math.min(10, Math.max(1, Math.round(Number(data.h)) || 5));
     const active = Math.min(vehicles.length - 1, Math.max(0, Math.round(Number(data.a)) || 0));
-    return { active, horizon, vehicles };
+    return { active, horizon, income: String(data.i ?? '').slice(0, 20), notes: data.n !== 0, vehicles };
   } catch {
     return null;
   }
@@ -724,19 +1124,26 @@ $('share').addEventListener('click', async () => {
   setTimeout(() => { btn.textContent = 'Copy share link'; }, 2000);
 });
 
-$('reset').addEventListener('click', () => {
-  state = defaultState();
+function start() {
   $('horizon').value = state.horizon;
+  $('income').value = state.income;
+  applyNotes();
+  renderEstimator();
+  selectVehicle(state.active);
+}
+
+$('reset').addEventListener('click', () => {
+  const notes = state.notes;
+  state = { ...defaultState(), notes };
   history.replaceState(null, '', `${location.pathname}${location.search}`);
-  selectVehicle(0);
+  start();
 });
 
 window.addEventListener('hashchange', () => {
   const loaded = loadFromHash();
   if (!loaded) return;
   state = loaded;
-  $('horizon').value = state.horizon;
-  selectVehicle(state.active);
+  start();
 });
 
 /* ---------- Responsive re-render ---------- */
@@ -746,11 +1153,10 @@ new ResizeObserver(entries => {
   const w = Math.round(entries[0].contentRect.width);
   if (w !== lastWidth) {
     lastWidth = w;
-    renderLineChart(results().filter(x => x.r).map(x => ({ ...x, cash: cumulative(x.v, x.r, state.horizon * 12) })));
+    renderLineChart(results().filter(x => x.r));
   }
 }).observe($('line-chart'));
 
 /* ---------- Start ---------- */
 
-$('horizon').value = state.horizon;
-selectVehicle(state.active);
+start();
