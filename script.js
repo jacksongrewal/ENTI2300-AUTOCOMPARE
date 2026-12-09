@@ -98,6 +98,11 @@ const DEALERS = {
   },
   p: { name: 'Private seller', kind: 'For example, Facebook Marketplace', isPrivate: true }
 };
+// Cities the listing search covers, with Kijiji's location codes.
+const CITIES = {
+  calgary: { name: 'Calgary', kijiji: 'l1700199' },
+  edmonton: { name: 'Edmonton', kijiji: 'l1700203' }
+};
 const VERDICTS = { strong: 'Strong reputation', mixed: 'Mixed reputation', caution: 'Caution' };
 const SOURCE_LABELS = { nrcan: 'NRCan rating', specs: 'Spec-based estimate', estimate: 'Our estimate', yours: 'Your number', example: 'Example', none: 'Add yours' };
 
@@ -125,6 +130,8 @@ function defaultState() {
   return {
     active: 0,
     horizon: 5,
+    view: 'year',
+    city: 'calgary',
     income: '',
     vehicles: [
       makeVehicle(0, 'New car example', { ...PRESETS['New car example'], quote: 32400 }, { dealer: 'b' }),
@@ -144,6 +151,13 @@ function defaultUsedVehicle() {
 }
 
 let state = loadFromHash() || defaultState();
+
+// How costs are shown: 'year' averages them per year of ownership, 'term' totals them over each
+// vehicle's own loan term, 'custom' totals them over the chosen number of years.
+const perYear = () => state.view === 'year';
+function monthsFor(v) { return state.view === 'term' ? v.loanTerm : state.horizon * 12; }
+const span = M => (M % 12 === 0 ? years(M / 12) : `${M} months`);
+const viewPhrase = () => (perYear() ? 'per year' : state.view === 'term' ? 'over the loan term' : `over ${years(state.horizon)}`);
 
 function activeVehicle() { return state.vehicles[state.active]; }
 function vehicleName(veh) { return veh.name.trim() || `Vehicle ${VEHICLE_LETTERS[veh.slot]}`; }
@@ -278,17 +292,19 @@ function forecastOwnership(vehicle, age, annualDistance, price, spec) {
 }
 
 function results() {
-  const M = state.horizon * 12;
   const income = Number(state.income);
   return state.vehicles.map((veh, index) => {
     const parsed = parseVehicle(veh);
+    const M = parsed.ok ? monthsFor(parsed.values) : null;
     let r = parsed.ok ? estimate(parsed.values) : null;
     let p = r ? period(parsed.values, r, M) : null;
     if (!r || ![...Object.values(r), ...Object.values(p)].every(Number.isFinite)) { r = null; p = null; }
     return {
       veh, index, name: vehicleName(veh), color: VEHICLE_COLORS[veh.slot],
       v: parsed.values, invalid: parsed.invalid, sources: parsed.sources, forecast: parsed.forecast,
-      r, p, cash: p ? p.cash : null,
+      r, p, M, cash: p ? p.cash : null,
+      // The headline figure: real cost averaged per year, or the total for the period.
+      shown: p ? (perYear() ? p.real * 12 / M : p.real) : null,
       spec: specFor(veh),
       dealer: DEALERS[veh.dealer] || null,
       share: r && income > 0 ? r.total / income : null
@@ -548,6 +564,7 @@ function update() {
   const all = results();
   const res = all[state.active];
   renderFields(res);
+  renderListings(res);
   renderQuoteCheck(res);
   renderDealer(res);
   renderReceipt(res);
@@ -586,6 +603,37 @@ function renderFields(res) {
     : ratingFor(res.veh)
       ? 'No specifications for this vehicle'
       : '';
+}
+
+// Catalog model names carry drivetrain and body details ("Civic Sedan", "Pilot 4X4") that listing sites don't use.
+const MODEL_DETAILS = /\b(AWD|4X4|4WD|FWD|RWD|2WD|4X2|FFV|xDrive|sDrive|4MATIC|quattro|ALL4|Turbo|Diesel|TDI|TFSI|Bi-Fuel|Sedan|Coupe|Wagon|Hatchback|Convertible|Cabriolet|Roadster|Conv|Cargo|Passenger|DI|[2-5]-Door)(?![\w-])\+?/gi;
+function listingModel(model) {
+  return model.replace(/\s*\(.*$/, '').replace(/#/g, '').replace(MODEL_DETAILS, '').replace(/\s+/g, ' ').trim() || model;
+}
+const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+// Search links for the chosen vehicle on listing sites. These open the sites' own search pages;
+// the prototype does not load or store any listings itself.
+function listingLinks(year, make, model, cityKey) {
+  const city = CITIES[cityKey];
+  const base = listingModel(model);
+  const query = `${year} ${make} ${base}`;
+  const modelSlug = slug(base.replace(/\b(Hybrid|Plug-in)\b/gi, ''));
+  return [
+    ['AutoTrader.ca', `https://www.autotrader.ca/cars/${slug(make)}/${modelSlug}/ab/${cityKey}/?yRng=${year}%2C${year}`],
+    ['Kijiji', `https://www.kijiji.ca/b-cars-trucks/${cityKey}/${slug(query)}/k0c174${city.kijiji}`],
+    ['Facebook Marketplace', `https://www.facebook.com/marketplace/${cityKey}/search/?query=${encodeURIComponent(query)}`],
+    ['Carpages.ca', `https://www.carpages.ca/used-cars/alberta/${cityKey}/${slug(make)}/${modelSlug}/`],
+    ['Web search', `https://www.google.com/search?q=${encodeURIComponent(`${query} for sale ${city.name}`)}`]
+  ];
+}
+
+function renderListings(res) {
+  const rating = ratingFor(res.veh);
+  $('listing-links').innerHTML = rating
+    ? listingLinks(res.veh.lookup.year, rating[0], rating[1], state.city).map(([site, url]) =>
+      `<a class="listing-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${site} ↗</a>`).join('')
+    : '<p class="empty">Choose a vehicle to search listings</p>';
 }
 
 function specSummary(spec) {
@@ -669,7 +717,6 @@ function renderDealer(res) {
 /* ---------- The receipt (active vehicle) ---------- */
 
 function renderReceipt(res) {
-  const H = years(state.horizon);
   $('receipt-title').textContent = res.name;
   const body = $('receipt-body');
   const bar = $('mobile-total');
@@ -681,25 +728,27 @@ function renderReceipt(res) {
     bar.textContent = `${res.name}: check the highlighted fields`;
     return;
   }
-  const { r, p, v } = res;
-  const M = state.horizon * 12;
+  const { r, p, v, M } = res;
+  const H = span(M);
+  const k = perYear() ? 12 / M : 1; // scales period totals to the view being shown
   const line = (label, value, cls = '') => `<div class="r-line ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
-  const addOns = r.addOns > 0.005 ? line('Dealer add-ons ⚠', money0(r.addOns), 'r-flag')
-    : r.addOns < -0.005 ? line('Dealer discount', `−${money0(-r.addOns)}`)
+  const addOns = r.addOns > 0.005 ? line('Dealer add-ons ⚠', money0(r.addOns * k), 'r-flag')
+    : r.addOns < -0.005 ? line('Dealer discount', `−${money0(-r.addOns * k)}`)
     : line('Dealer add-ons', money0(0));
   const perMonth = p.real / M;
   body.innerHTML = `
     ${line('Sticker price', money0(v.price), 'r-muted')}
     <p class="r-aside">the number buyers compare</p>
     <hr>
-    <p class="r-head">What it really costs over ${H} <a href="#horizon">change</a></p>
-    ${line('Value it loses', money0(p.depreciation))}
+    <p class="r-head">What it really costs ${perYear() ? 'per year' : `over ${H}`}</p>
+    ${perYear() ? `<p class="r-aside">average over ${H}</p>` : ''}
+    ${line('Value it loses', money0(p.depreciation * k))}
     ${addOns}
-    ${line('GST / sales tax', money0(r.tax))}
-    ${line('Financing interest', money0(p.interestPaid))}
-    ${CATEGORIES.slice(1).map(c => line(c.label, money0(c.get(v, r) * M))).join('')}
+    ${line('GST / sales tax', money0(r.tax * k))}
+    ${line('Financing interest', money0(p.interestPaid * k))}
+    ${CATEGORIES.slice(1).map(c => line(c.label, money0(c.get(v, r) * M * k))).join('')}
     <hr class="double">
-    ${line('TOTAL REAL COST', money0(p.real), 'r-total')}
+    ${line(perYear() ? 'REAL COST PER YEAR' : 'TOTAL REAL COST', money0(res.shown), 'r-total')}
     <p class="r-callout"><strong>${money0(perMonth)} a month</strong>${r.payment > 0
       ? ` · loan payment alone ${money0(r.payment)}`
       : ''}</p>
@@ -708,8 +757,9 @@ function renderReceipt(res) {
     ${line(`Still owed after ${H}`, money0(p.owed), p.owed > 0.5 ? 'r-flag' : '')}
     ${line('Vehicle then worth about', money0(p.resale))}
     ${res.dealer ? line('Sold by', esc(res.dealer.name) + (res.dealer.score ? ` · ${res.dealer.score.toFixed(1)}/5` : '')) : ''}`;
-  $('sr-status').textContent = `${res.name}: real cost ${money0(p.real)} over ${H}, about ${money0(perMonth)} a month.`;
-  bar.innerHTML = `<span>${esc(res.name)}</span><strong>${money0(p.real)} over ${H}</strong><em>See receipt</em>`;
+  const figure = `${money0(res.shown)} ${perYear() ? 'a year' : `over ${H}`}`;
+  $('sr-status').textContent = `${res.name}: real cost ${figure}, about ${money0(perMonth)} a month.`;
+  bar.innerHTML = `<span>${esc(res.name)}</span><strong>${figure}</strong><em>See receipt</em>`;
 }
 
 /* ---------- Comparison: verdict, tiles, charts, table ---------- */
@@ -731,21 +781,20 @@ function lowest(list, key) {
 
 function renderInsight(all, valid) {
   const el = $('insight');
-  const H = years(state.horizon);
   const points = [];
   if (all.length < 2) {
     el.textContent = 'Add a vehicle to compare';
   } else if (valid.length < 2) {
     el.textContent = 'Check the highlighted fields';
   } else {
-    const byReal = [...valid].sort((a, b) => a.p.real - b.p.real);
+    const byReal = [...valid].sort((a, b) => a.shown - b.shown);
     const cheap = byReal[0], dear = byReal[byReal.length - 1];
-    const gap = dear.p.real - cheap.p.real;
+    const gap = dear.shown - cheap.shown;
     el.textContent = gap < 1
-      ? `About the same real cost over ${H}`
+      ? `About the same real cost ${viewPhrase()}`
       : valid.length > 2
-        ? `${cheap.name} costs the least over ${H}`
-        : `${cheap.name} costs ${money0(gap)} less over ${H}`;
+        ? `${cheap.name} costs the least ${viewPhrase()}`
+        : `${cheap.name} costs ${money0(gap)} less ${viewPhrase()}`;
     const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
     if (gap >= 1 && byMonth[0] !== cheap) {
       points.push(`Lowest monthly cost: ${byMonth[0].name}`);
@@ -759,16 +808,15 @@ function renderInsight(all, valid) {
 }
 
 function renderTiles(all, valid) {
-  const best = lowest(valid, x => x.p.real);
-  const H = years(state.horizon);
+  const best = lowest(valid, x => x.shown);
   $('tiles').innerHTML = all.map(x => {
     let sub;
     const chips = [];
     if (!x.r) sub = 'Check the highlighted fields';
     else {
-      if (!best) sub = `${money0(x.p.real / (state.horizon * 12))} a month, all in`;
-      else if (Math.abs(x.p.real - best.p.real) < 1) sub = valid.every(y => Math.abs(y.p.real - best.p.real) < 1) ? 'Same real cost as the others' : '✓ Lowest real cost';
-      else sub = `+${money0(x.p.real - best.p.real)} vs ${esc(best.name)}`;
+      if (!best) sub = `${money0(x.p.real / x.M)} a month, all in`;
+      else if (Math.abs(x.shown - best.shown) < 1) sub = valid.every(y => Math.abs(y.shown - best.shown) < 1) ? 'Same real cost as the others' : '✓ Lowest real cost';
+      else sub = `+${money0(x.shown - best.shown)} vs ${esc(best.name)}`;
       chips.push(`${money0(x.r.total)}/mo out of pocket`);
       if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller · no track record');
       if (x.r.addOns > 0.005) chips.push(`⚠ Quote ${money0(x.r.addOns)} over ad`);
@@ -777,7 +825,7 @@ function renderTiles(all, valid) {
     }
     return `<button type="button" class="tile${x.index === state.active ? ' is-active' : ''}" data-index="${x.index}" aria-label="Edit ${esc(x.name)}">
       <span class="tile-name"><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}</span>
-      <span class="tile-value">${x.r ? money0(x.p.real) : '—'}<small> real cost over ${H}</small></span>
+      <span class="tile-value">${x.r ? money0(x.shown) : '—'}<small> real cost ${perYear() ? 'per year' : x.r ? `over ${span(x.M)}` : ''}</small></span>
       <span class="tile-sub">${sub}</span>
       <span class="chips">${chips.map(c => `<span class="chip${c.startsWith('⚠') ? ' chip-warn' : ''}">${esc(c)}</span>`).join('')}</span>
     </button>`;
@@ -851,23 +899,25 @@ function renderLineChart(valid) {
 
   const W = Math.max(280, el.clientWidth || 600);
   const narrow = W < 520;
-  const M = state.horizon * 12;
+  // Over the loan term, the chart runs to the longest loan so every line shows its payoff.
+  const M = state.view === 'term' ? Math.max(...valid.map(v => v.v.loanTerm)) : state.horizon * 12;
+  const end = v => cumulative(v.v, v.r, M);
   const m = { top: 14, right: narrow ? 14 : 150, bottom: 30, left: 58 };
   const H = narrow ? 240 : 300;
   const pw = W - m.left - m.right, ph = H - m.top - m.bottom;
-  const ticks = ticksFor(Math.max(...valid.map(x => x.cash)), 4);
+  const ticks = ticksFor(Math.max(...valid.map(end)), 4);
   const top = ticks[ticks.length - 1];
   const x = mo => m.left + (mo / M) * pw;
   const y = val => m.top + ph - (val / top) * ph;
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cash paid out over ${years(state.horizon)} for ${valid.map(v => esc(v.name)).join(', ')}. Values are listed in the full comparison table.">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cash paid out over ${span(M)} for ${valid.map(v => esc(v.name)).join(', ')}. Values are listed in the full comparison table.">`;
   ticks.forEach(t => {
     svg += `<line class="${t === 0 ? 'baseline' : 'grid'}" x1="${m.left}" x2="${m.left + pw}" y1="${y(t)}" y2="${y(t)}"/>`;
     svg += `<text class="tick" x="${m.left - 8}" y="${y(t) + 4}" text-anchor="end">${tickLabel(t, top)}</text>`;
   });
-  const yStep = state.horizon > 6 && narrow ? 2 : 1;
-  for (let yr = 0; yr <= state.horizon; yr += yStep) {
-    svg += `<text class="tick" x="${x(yr * 12)}" y="${H - 8}" text-anchor="${yr === 0 ? 'start' : yr === state.horizon ? 'end' : 'middle'}">${yr === 0 ? 'Today' : `Yr ${yr}`}</text>`;
+  const yStep = Math.max(1, Math.ceil(M / 12 / (narrow ? 5 : 10)));
+  for (let yr = 0; yr * 12 <= M; yr += yStep) {
+    svg += `<text class="tick" x="${x(yr * 12)}" y="${H - 8}" text-anchor="${yr === 0 ? 'start' : yr * 12 === M ? 'end' : 'middle'}">${yr === 0 ? 'Today' : `Yr ${yr}`}</text>`;
   }
   // Lines are piecewise linear: steeper while the loan runs, flatter after it is paid off.
   valid.forEach(v => {
@@ -878,17 +928,17 @@ function renderLineChart(valid) {
     svg += `<path class="series" d="${d}" stroke="${v.color}"/>`;
   });
   valid.forEach(v => {
-    svg += `<circle class="end-dot" cx="${x(M)}" cy="${y(v.cash)}" r="4" fill="${v.color}"/>`;
+    svg += `<circle class="end-dot" cx="${x(M)}" cy="${y(end(v))}" r="4" fill="${v.color}"/>`;
   });
   // Direct end labels only when they have room and don't collide; otherwise legend + tooltip carry identity.
   if (!narrow) {
-    const ys = valid.map(v => y(v.cash)).sort((a, b) => a - b);
+    const ys = valid.map(v => y(end(v))).sort((a, b) => a - b);
     const collide = ys.some((yy, i) => i && yy - ys[i - 1] < 30);
     if (!collide) {
       valid.forEach(v => {
         const name = v.name.length > 18 ? `${v.name.slice(0, 17)}…` : v.name;
-        svg += `<text class="end-label" x="${x(M) + 10}" y="${y(v.cash) - 2}">${esc(name)}</text>`;
-        svg += `<text class="end-value" x="${x(M) + 10}" y="${y(v.cash) + 13}">${money0(v.cash)}</text>`;
+        svg += `<text class="end-label" x="${x(M) + 10}" y="${y(end(v)) - 2}">${esc(name)}</text>`;
+        svg += `<text class="end-value" x="${x(M) + 10}" y="${y(end(v)) + 13}">${money0(end(v))}</text>`;
       });
     }
   }
@@ -959,7 +1009,7 @@ function showTip(html, cx, cy) {
 function hideTip() { $('tooltip').hidden = true; }
 
 function renderTable(all, valid) {
-  const H = years(state.horizon);
+  const H = state.view === 'term' ? 'the loan term' : years(state.horizon);
   const cell = (x, fn) => (x.r ? fn(x) : '—');
   const dealerCell = x => (!x.dealer ? 'Not chosen' : x.dealer.score ? `${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : 'Private seller');
   const metrics = [
@@ -976,7 +1026,7 @@ function renderTable(all, valid) {
     { label: `Cash paid out over ${H}`, fn: x => money0(x.p.cash), key: x => x.p.cash },
     { label: `Still owed after ${H}`, fn: x => money0(x.p.owed) },
     { label: `Vehicle worth after ${H}`, fn: x => money0(x.p.resale) },
-    { label: `Real cost over ${H}`, fn: x => money0(x.p.real), key: x => x.p.real, strong: true },
+    { label: perYear() ? 'Real cost per year' : `Real cost over ${H}`, fn: x => money0(x.shown), key: x => x.shown, strong: true },
     ...(all.some(x => x.spec) ? [
       { group: 'What you get for it' },
       { label: 'Power', fn: x => (x.spec?.hp ? `${x.spec.hp} hp` : '—'), always: true },
@@ -1001,8 +1051,34 @@ function renderTable(all, valid) {
   $('compare-table').innerHTML = head + `<tbody>${body}</tbody>`;
 }
 
+// The cost view and the ownership period each have a control on the receipt and one beside the comparison.
+function applyView() {
+  document.querySelectorAll('.view-select').forEach(el => { el.value = state.view; });
+  document.querySelectorAll('.years-wrap').forEach(el => { el.hidden = state.view === 'term'; });
+  $('horizon').value = state.horizon;
+  $('years').value = state.horizon;
+}
+document.querySelectorAll('.view-select').forEach(el => el.addEventListener('change', e => {
+  state.view = e.target.value;
+  applyView();
+  update();
+}));
+$('years').addEventListener('input', e => {
+  const n = Number(e.target.value);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return;
+  state.horizon = n;
+  $('horizon').value = n;
+  update();
+});
+$('years').addEventListener('blur', e => { e.target.value = state.horizon; });
+$('city').addEventListener('change', e => {
+  state.city = e.target.value;
+  update();
+});
+
 $('horizon').addEventListener('input', e => {
   state.horizon = Number(e.target.value);
+  $('years').value = state.horizon;
   update();
 });
 
@@ -1017,6 +1093,8 @@ function encodeState() {
   const data = {
     a: state.active,
     h: state.horizon,
+    vw: state.view,
+    c: state.city,
     i: state.income,
     v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer }))
   };
@@ -1075,7 +1153,9 @@ function loadFromHash() {
     if (!vehicles.length) return null;
     const horizon = Math.min(10, Math.max(1, Math.round(Number(data.h)) || 5));
     const active = Math.min(vehicles.length - 1, Math.max(0, Math.round(Number(data.a)) || 0));
-    return { active, horizon, income: String(data.i ?? '').slice(0, 20), vehicles };
+    const view = ['year', 'term', 'custom'].includes(data.vw) ? data.vw : 'year';
+    const city = Object.hasOwn(CITIES, data.c) ? data.c : 'calgary';
+    return { active, horizon, view, city, income: String(data.i ?? '').slice(0, 20), vehicles };
   } catch {
     return null;
   }
@@ -1104,7 +1184,8 @@ $('share').addEventListener('click', async () => {
 });
 
 function start() {
-  $('horizon').value = state.horizon;
+  applyView();
+  $('city').value = state.city;
   $('income').value = state.income;
   renderEstimator();
   selectVehicle(state.active);

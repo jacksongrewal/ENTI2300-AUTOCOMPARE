@@ -8,19 +8,24 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <div class="brand">Beyond the Sticker Price<span class="dot">.</span></div>
-  <div class="header-actions">
-    <span class="badge">PROTOTYPE · SAMPLE DATA</span>
+<div class="hero">
+  <header>
+    <div class="brand">Beyond the Sticker Price<span class="dot">.</span></div>
+    <div class="header-actions">
+      <span class="badge">PROTOTYPE · SAMPLE DATA</span>
+    </div>
+  </header>
+  <div class="hero-inner">
+    <div class="hero-text">
+      <p class="step">KNOW BEFORE YOU SIGN</p>
+      <h1>See the receipt<br><span>before you sign.</span></h1>
+      <p class="intro">Real cost. Dealer reputation. One view.</p>
+    </div>
+    <div class="hero-mark" aria-hidden="true"><span>REAL COST</span><strong>$ ?</strong></div>
   </div>
-</header>
+</div>
 
 <main>
-  <p class="step">KNOW BEFORE YOU SIGN</p>
-  <h1>See the receipt<br><span>before you sign.</span></h1>
-  <p class="intro">Real cost. Dealer reputation. One view.</p>
-
-
   <div class="vehicle-bar">
     <div class="tabs" role="tablist" aria-label="Vehicles" id="tabs"></div>
     <button type="button" class="btn-ghost" id="add-vehicle">+ Add vehicle</button>
@@ -30,7 +35,7 @@
     <form id="calculator" role="tabpanel" aria-labelledby="" novalidate>
 
       <section class="card">
-        <p class="step">01 / THE VEHICLE</p>
+        <p class="step">01 · THE VEHICLE</p>
         <h2>Find your vehicle</h2>
         <div class="grid">
           <div><label for="year">Model year</label><select id="year"></select></div>
@@ -62,10 +67,20 @@
         </div>
         <p class="hint">Fuel ratings: <a href="https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64">Natural Resources Canada</a></p>
         <p class="spec-line" id="spec-line"></p>
+        <div class="listings">
+          <div class="listings-head">
+            <label for="city">Find listings near</label>
+            <select id="city">
+              <option value="calgary">Calgary</option>
+              <option value="edmonton">Edmonton</option>
+            </select>
+          </div>
+          <div class="listing-links" id="listing-links"></div>
+        </div>
       </section>
 
       <section class="card">
-        <p class="step">02 / THE DEAL</p>
+        <p class="step">02 · THE DEAL</p>
         <h2>Price, quote and financing</h2>
         <div class="grid" id="deal-fields"></div>
         <div class="check" id="quote-check" role="status"></div>
@@ -93,7 +108,7 @@
       </section>
 
       <section class="card">
-        <p class="step">03 / THE DEALER</p>
+        <p class="step">03 · THE DEALER</p>
         <h2>Who is selling it?</h2>
         <div class="grid">
           <div class="span-2">
@@ -105,7 +120,7 @@
       </section>
 
       <section class="card">
-        <p class="step">04 / AFTER THE SALE</p>
+        <p class="step">04 · AFTER THE SALE</p>
         <h2>Running costs each month</h2>
         <div id="cost-rows" class="cost-rows"></div>
         <ul class="source-key">
@@ -130,6 +145,15 @@
           <p class="receipt-brand">THE REAL PRICE OF A CAR</p>
           <p class="receipt-sub">Customer copy · keep for your records</p>
           <h2 id="receipt-title">—</h2>
+          <div class="receipt-view">
+            <label for="view">Show costs</label>
+            <select id="view" class="view-select">
+            <option value="year">Per year</option>
+            <option value="term">Over the loan term</option>
+            <option value="custom">Over a set period</option>
+            </select>
+            <span class="years-wrap"><label for="years">Keep it</label> <input id="years" type="number" inputmode="numeric" min="1" max="10" step="1" value="5"> <span>years</span></span>
+          </div>
           <div id="receipt-body"></div>
           <p class="receipt-foot">NO REFUNDS ON SURPRISES</p>
         </section></div>
@@ -141,7 +165,7 @@
   <section class="compare" id="compare" aria-labelledby="compare-title">
     <div class="compare-head">
       <div>
-        <p class="step">05 / SIDE BY SIDE</p>
+        <p class="step">05 · SIDE BY SIDE</p>
         <h2 id="compare-title">Compare your options</h2>
       </div>
       <div class="compare-actions">
@@ -151,7 +175,15 @@
     </div>
 
     <div class="controls">
-      <div class="horizon">
+      <div class="view-control">
+        <label for="view-2">Show costs</label>
+        <select id="view-2" class="view-select">
+            <option value="year">Per year</option>
+            <option value="term">Over the loan term</option>
+            <option value="custom">Over a set period</option>
+        </select>
+      </div>
+      <div class="horizon years-wrap">
         <label for="horizon">How long you'll keep it: <strong id="horizon-value">5 years</strong></label>
         <input id="horizon" type="range" min="1" max="10" step="1" value="5">
       </div>
@@ -161,8 +193,11 @@
       </div>
     </div>
 
-    <p class="insight" id="insight" aria-live="polite"></p>
-    <ul class="insight-points" id="insight-points"></ul>
+    <div class="verdict-panel">
+      <p class="step">THE VERDICT</p>
+      <p class="insight" id="insight" aria-live="polite"></p>
+      <ul class="insight-points" id="insight-points"></ul>
+    </div>
     <div class="tiles" id="tiles"></div>
 
 
@@ -189,7 +224,7 @@
   </section>
 </main>
 
-<footer>Beyond the Sticker Price · Design thinking prototype · Dealer reviews, trade-in values and resale values are sample data</footer>
+<footer><div class="footer-inner">Beyond the Sticker Price · Design thinking prototype · Dealer reviews, trade-in values and resale values are sample data</div></footer>
 
 <a class="mobile-total" id="mobile-total" href="#receipt"></a>
 <div class="tooltip" id="tooltip" hidden></div>

@@ -18,6 +18,8 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | **Running costs with source labels**: every figure says whether it is a government rating, an estimate from the model's specifications, a broader estimate, an example, or the buyer's own number | Confidence in the numbers |
 | **Side-by-side comparison** of up to three vehicles, cost next to what you get for it, with a plain-language verdict | Buyers research hard and still walk in unsure |
 | **Budget check** and **still owed** on long loans | High stakes: some buyers finance a car they can't afford |
+| **Listing search**: links that open AutoTrader.ca, Kijiji, Facebook Marketplace and Carpages.ca searches for the chosen vehicle in Calgary or Edmonton | Information overload |
+| **Cost view**: costs per year by default, or totals over the loan term or a chosen number of years | Hidden costs |
 | **Share links**: the comparison is saved in the page URL | A second opinion before signing |
 
 ## Sample data
@@ -53,6 +55,7 @@ Configure GitHub Pages to deploy from your main branch and the root folder.
 - **Amount financed** = max(0, price + sales tax − down payment − trade-in). The price is the dealer's quote when one is entered, otherwise the advertised price. Sales tax applies to the price after the trade-in is subtracted.
 - **Loan payment** uses standard fixed-rate monthly amortization. At zero interest it is the amount financed divided by the term.
 - **Out of pocket each month** = loan payment + monthly running costs.
+- **Cost view**: "Per year" divides the real cost over the years you keep the vehicle by that number of years. "Over the loan term" totals each vehicle over its own loan term, so vehicles with different terms are totalled over different periods. "Over a set period" totals every vehicle over the same number of years.
 - **Real cost over the period** = value the vehicle loses + dealer add-ons (quote − advertised price) + sales tax + interest paid within the period + running costs for the period. Unlike cash paid out, it counts the value you no longer have and ignores loan principal you would get back by selling.
 - **Cash paid out** = down payment + loan payments made within the period + running costs.
 - **Still owed** is the loan balance left at the end of the period, which matters when the loan runs longer than you keep the vehicle.
@@ -64,8 +67,9 @@ Configure GitHub Pages to deploy from your main branch and the root folder.
 - Registration and licensing fees are not modelled.
 - Repair and tire reserves are budgeting amounts; actual spending varies.
 - The budget check uses a common rule of thumb: all car costs under about 20% of take-home pay.
+- Listing links open the listing sites' own search pages in a new tab. The site does not load or store listings. Catalog model names are simplified for the search ("Civic Sedan" becomes "Civic"), so some models may need the search adjusted on the listing site.
 - Calculations run in the browser. There is no database; entered values are kept only in the page URL.
 
 ## Quick check
 
-On first load, "New car example" has a $30,000 advertised price, a $32,400 dealer quote, $5,000 down, 5% tax and a 7% loan over 60 months. It should show a $574.63 monthly loan payment, $1,159.63 out of pocket each month, a quote check warning of $2,400, and a real cost of $60,828 over 5 years. The second vehicle, a 2019 Honda Civic Sedan, should show fuel at $142 a month labelled "NRCan rating" and insurance, maintenance and tires labelled "Spec-based estimate" (174 hp, 1,321 kg, 4 cylinders). Choose a 2024 Toyota Corolla (1-mode) to see fuel at $134 a month and, because the specifications end at 2020, the other lines labelled "Our estimate".
+On first load, "New car example" has a $30,000 advertised price, a $32,400 dealer quote, $5,000 down, 5% tax and a 7% loan over 60 months. It should show a $574.63 monthly loan payment, $1,159.63 out of pocket each month, a quote check warning of $2,400, and a real cost of $12,166 per year ($60,828 with "Show costs" set to "Over the loan term"). The second vehicle, a 2019 Honda Civic Sedan, should show fuel at $142 a month labelled "NRCan rating" and insurance, maintenance and tires labelled "Spec-based estimate" (174 hp, 1,321 kg, 4 cylinders). Choose a 2024 Toyota Corolla (1-mode) to see fuel at $134 a month and, because the specifications end at 2020, the other lines labelled "Our estimate".
