@@ -27,6 +27,7 @@ const OWNERSHIP = [
   ['other', 'Other costs']
 ];
 const DEAL_IDS = DEAL.map(([id]) => id);
+const LOAN_IDS = ['downPayment', 'interestRate', 'loanTerm'];
 const OWNERSHIP_IDS = OWNERSHIP.map(([id]) => id);
 const FORECAST_IDS = ['insurance', 'fuel', 'maintenance', 'tires', 'winter', 'repairs'];
 const FIELD_IDS = [...DEAL_IDS, 'age', ...OWNERSHIP_IDS];
@@ -126,7 +127,7 @@ function makeVehicle(slot, name, values, extra = {}) {
   FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? (id === 'quote' ? '' : 0)); });
   // dealer 'x' is a real dealership the buyer looked up: dealerName and dealerScore hold what they found.
   // search is the buyer's own text for the deal lookup; empty means "use the chosen vehicle".
-  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', dealerName: '', dealerScore: '', search: '', winterSet: false, tank: '', ...extra };
+  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', dealerName: '', dealerScore: '', search: '', winterSet: false, tank: '', financing: true, ...extra };
 }
 
 // The opening comparison tells the story: the quote that grew at signing versus the trusted dealer.
@@ -171,7 +172,7 @@ clearHash();
 // How costs are shown: 'year' averages them per year of ownership, 'term' totals them over each
 // vehicle's own loan term, 'custom' totals them over the chosen number of years.
 const perYear = () => state.view === 'year';
-function monthsFor(v) { return state.view === 'term' ? v.loanTerm : state.horizon * 12; }
+function monthsFor(v) { return state.view === 'term' && !v.cash ? v.loanTerm : state.horizon * 12; }
 const span = M => (M % 12 === 0 ? years(M / 12) : `${M} months`);
 const viewPhrase = () => (perYear() ? 'per year' : state.view === 'term' ? 'over the loan term' : `over ${years(state.horizon)}`);
 
@@ -215,7 +216,12 @@ function parseVehicle(veh) {
     if (bad) invalid.add(id);
     values[id] = n;
   };
-  [...DEAL_IDS, 'age'].forEach(check);
+  // Paid in cash: there is no loan, so the down payment, rate and term are not used or checked.
+  values.cash = !veh.financing;
+  [...DEAL_IDS, 'age'].forEach(id => {
+    if (values.cash && LOAN_IDS.includes(id)) values[id] = id === 'loanTerm' ? 1 : 0;
+    else check(id);
+  });
 
   const rating = ratingFor(veh);
   let forecast = null;
@@ -251,12 +257,15 @@ function loanPayment(financed, ratePct, term) {
 function estimate(v) {
   const base = v.quote ?? v.price;
   const tax = Math.max(0, base - v.tradeIn) * v.taxRate / 100;
-  const financed = Math.max(0, base + tax - v.downPayment - v.tradeIn);
+  // What is left to pay after the trade-in: all of it up front when paying cash, otherwise the down payment.
+  const owing = Math.max(0, base + tax - v.tradeIn);
+  const upfront = v.cash ? owing : Math.min(v.downPayment, owing);
+  const financed = owing - upfront;
   const rate = v.interestRate / 1200;
   const payment = loanPayment(financed, v.interestRate, v.loanTerm);
   const running = OWNERSHIP_IDS.reduce((sum, id) => sum + v[id], 0);
   const interest = payment * v.loanTerm - financed;
-  return { base, addOns: base - v.price, tax, financed, rate, payment, running, interest, total: payment + running };
+  return { base, addOns: base - v.price, tax, upfront, financed, rate, payment, running, interest, total: payment + running };
 }
 
 // Share of the original value a vehicle keeps at a given age. Illustrative curve, not market data:
@@ -284,9 +293,9 @@ function period(v, r, M) {
   };
 }
 
-// Cash spent by the end of month m: down payment + loan payments made so far + running costs.
+// Cash spent by the end of month m: what was paid up front + loan payments made so far + running costs.
 function cumulative(v, r, m) {
-  return v.downPayment + r.payment * Math.min(m, v.loanTerm) + r.running * m;
+  return r.upfront + r.payment * Math.min(m, v.loanTerm) + r.running * m;
 }
 
 function forecastOwnership(vehicle, age, annualDistance, price, spec, winterSet) {
@@ -403,6 +412,7 @@ $('add-vehicle').addEventListener('click', () => {
     dealerScore: current.dealerScore,
     search: current.search,
     winterSet: current.winterSet,
+    financing: current.financing,
     tank: current.tank
   });
   state.vehicles.push(copy);
@@ -424,7 +434,7 @@ $('remove-vehicle').addEventListener('click', () => {
 function fieldHTML([id, label]) {
   const isTerm = id === 'loanTerm';
   const extra = id === 'quote' ? ' placeholder="Not quoted yet"' : '';
-  return `<div class="field">
+  return `<div class="field" data-deal="${id}">
     <label for="${id}">${label}</label>
     <input id="${id}" name="${id}" type="number" inputmode="decimal" min="${isTerm ? 1 : 0}" step="${isTerm ? 1 : '0.01'}" aria-describedby="${id}-error"${extra}>
     <span class="field-error" id="${id}-error"></span>
@@ -451,6 +461,7 @@ function renderForm() {
   $('dealer-score').value = veh.dealerScore;
   $('listing-query').value = veh.search || vehicleQuery(veh);
   $('winter-set').checked = veh.winterSet;
+  $('financing-on').checked = veh.financing;
   closeSearch();
   const rating = ratingFor(veh);
   $('year').value = veh.lookup?.year || '';
@@ -504,6 +515,12 @@ $('cost-rows').addEventListener('click', e => {
   $(id).focus();
 });
 
+// Unticking "Finance this vehicle" treats it as paid in cash and hides the loan fields.
+$('financing-on').addEventListener('change', e => {
+  activeVehicle().financing = e.target.checked;
+  update();
+});
+
 // Ticking "Winter tire set" adds the winter line: forecast for a chosen vehicle, an example amount otherwise.
 $('winter-set').addEventListener('change', e => {
   const veh = activeVehicle();
@@ -527,6 +544,7 @@ $('preset').addEventListener('change', e => {
   veh.manual = [];
   veh.lookup = null;
   veh.winterSet = false;
+  veh.financing = true;
   veh.distance = DISTANCE_DEFAULT;
   renderTabs();
   renderForm();
@@ -818,6 +836,8 @@ function update() {
   const all = results();
   const res = all[state.active];
   renderFields(res);
+  LOAN_IDS.forEach(id => { document.querySelector(`[data-deal="${id}"]`).hidden = res.v.cash; });
+  $('financing').hidden = res.v.cash;
   renderTank(res);
   renderListings(res);
   renderFinancing(res);
@@ -1104,10 +1124,11 @@ function renderReceipt(res) {
     ${line(perYear() ? 'REAL COST PER YEAR' : 'TOTAL REAL COST', money0(res.shown), 'r-total')}
     <p class="r-callout"><strong>${money0(perMonth)} a month</strong>${r.payment > 0
       ? ` · loan payment alone ${money0(r.payment)}`
-      : ''}</p>
+      : v.cash ? ' · paid in cash' : ''}</p>
     <hr>
+    ${line('Paid up front', money0(r.upfront))}
     ${line('Out of pocket each month', money0(r.total))}
-    ${line(`Still owed after ${H}`, money0(p.owed), p.owed > 0.5 ? 'r-flag' : '')}
+    ${v.cash ? '' : line(`Still owed after ${H}`, money0(p.owed), p.owed > 0.5 ? 'r-flag' : '')}
     ${line('Vehicle then worth about', money0(p.resale))}
     ${res.dealer ? line('Sold by', esc(res.dealer.name) + (res.dealer.score ? ` · ${res.dealer.score.toFixed(1)}/5` : '')) : ''}`;
   const figure = `${money0(res.shown)} ${perYear() ? 'a year' : `over ${H}`}`;
@@ -1171,6 +1192,7 @@ function renderTiles(all, valid) {
       else if (Math.abs(x.shown - best.shown) < 1) sub = valid.every(y => Math.abs(y.shown - best.shown) < 1) ? 'Same real cost as the others' : '✓ Lowest real cost';
       else sub = `+${money0(x.shown - best.shown)} vs ${esc(best.name)}`;
       chips.push(`${money0(x.r.total)}/mo out of pocket`);
+      if (x.v.cash) chips.push('Paid in cash');
       if (x.dealer) chips.push(x.dealer.score ? `Dealer ${x.dealer.score.toFixed(1)}/5 · ${VERDICTS[x.dealer.verdict]}` : x.dealer.isPrivate ? 'Private seller · no track record' : 'Dealer · no rating yet');
       if (x.r.addOns > 0.005) chips.push(`⚠ Quote ${money0(x.r.addOns)} over ad`);
       if (x.p.owed > 0.5) chips.push(`⚠ ${money0(x.p.owed)} still owed`);
@@ -1245,15 +1267,16 @@ let lineModel = null; // kept for the hover layer
 
 function renderLineChart(valid) {
   const el = $('line-chart');
-  $('line-legend').innerHTML = valid.length > 1
-    ? valid.map(x => `<li><i class="line-key" style="background:${x.color}"></i>${esc(x.name)}</li>`).join('')
-    : '';
+  // Each line starts at what is paid on day one, so the legend says how much that is.
+  $('line-legend').innerHTML = valid.map(x =>
+    `<li><i class="line-key" style="background:${x.color}"></i>${esc(x.name)} <span class="start">starts at ${money0(x.r.upfront)} ${x.v.cash ? 'paid in cash' : 'down'}</span></li>`).join('');
   if (!valid.length) { el.innerHTML = '<p class="empty">No valid vehicles to chart yet.</p>'; lineModel = null; return; }
 
   const W = Math.max(280, el.clientWidth || 600);
   const narrow = W < 520;
   // Over the loan term, the chart runs to the longest loan so every line shows its payoff.
-  const M = state.view === 'term' ? Math.max(...valid.map(v => v.v.loanTerm)) : state.horizon * 12;
+  const terms = valid.filter(v => !v.v.cash).map(v => v.v.loanTerm);
+  const M = state.view === 'term' && terms.length ? Math.max(...terms) : state.horizon * 12;
   const end = v => cumulative(v.v, v.r, M);
   const m = { top: 14, right: narrow ? 14 : 150, bottom: 30, left: 58 };
   const H = narrow ? 240 : 300;
@@ -1281,6 +1304,7 @@ function renderLineChart(valid) {
     svg += `<path class="series" d="${d}" stroke="${v.color}"/>`;
   });
   valid.forEach(v => {
+    svg += `<circle class="end-dot" cx="${x(0)}" cy="${y(v.r.upfront)}" r="4" fill="${v.color}"/>`;
     svg += `<circle class="end-dot" cx="${x(M)}" cy="${y(end(v))}" r="4" fill="${v.color}"/>`;
   });
   // Direct end labels only when they have room and don't collide; otherwise legend + tooltip carry identity.
@@ -1370,7 +1394,8 @@ function renderTable(all, valid) {
     { label: "Dealer's quote", fn: x => (x.v.quote === null ? 'Not quoted yet' : money0(x.v.quote) + (x.r.addOns > 0.005 ? ` <span class="warn">⚠ +${money0(x.r.addOns)}</span>` : '')) },
     { label: 'Dealer reputation', fn: dealerCell, always: true },
     { label: 'Amount financed', fn: x => money0(x.r.financed) },
-    { label: 'Loan term', fn: x => `${x.v.loanTerm} months`, field: 'loanTerm' },
+    { label: 'Paid up front', fn: x => money0(x.r.upfront) },
+    { label: 'Loan term', fn: x => (x.v.cash ? 'No loan' : `${x.v.loanTerm} months`), field: 'loanTerm' },
     { label: 'Monthly loan payment', fn: x => money(x.r.payment) },
     { label: 'Monthly running costs', fn: x => money(x.r.running), key: x => x.r.running },
     { label: 'Out of pocket each month', fn: x => money(x.r.total), key: x => x.r.total, strong: true },
@@ -1451,7 +1476,7 @@ function encodeState() {
     c: state.city,
     o: state.offers.map(offer => [offer.name, offer.rate, offer.term]),
     i: state.income,
-    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer, dn: veh.dealerName, ds: veh.dealerScore, q: veh.search, w: veh.winterSet ? 1 : 0, t: veh.tank }))
+    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer, dn: veh.dealerName, ds: veh.dealerScore, q: veh.search, w: veh.winterSet ? 1 : 0, t: veh.tank, fi: veh.financing ? 1 : 0 }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1507,6 +1532,7 @@ function loadFromHash() {
         dealerScore: String(v.ds ?? '').slice(0, 6),
         search: String(v.q ?? '').slice(0, 80),
         winterSet: v.w === 1,
+        financing: v.fi !== 0,
         tank: String(v.t ?? '').slice(0, 6)
       };
     });

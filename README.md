@@ -19,6 +19,7 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | **Fuel tank**: what a full tank costs, how far it goes and how many fill-ups a month, from the fuel rating and an editable tank size | Hidden costs |
 | **Winter tire set**: a tick box that adds a winter set and seasonal swaps to the running costs | Hidden costs: an easy cost to forget in Alberta |
 | **Side-by-side comparison** of up to three vehicles, cost next to what you get for it, with a plain-language verdict | Buyers research hard and still walk in unsure |
+| **Finance or pay cash**: a tick box per vehicle; unticked, there is no loan and the full amount is paid up front | High stakes |
 | **Shop for financing**: compares the deal's loan with up to three other offers by monthly payment and total interest, applies one with "Use", and links to rate comparison pages and nearby credit unions | High stakes: some buyers finance a car they can't afford |
 | **Budget check** and **still owed** on long loans | High stakes: some buyers finance a car they can't afford |
 | **Deal lookup**: a search box that opens Kijiji, Facebook Marketplace and web searches for any text, plus AutoTrader.ca and Carpages.ca for the chosen vehicle, in Calgary or Edmonton | Information overload |
