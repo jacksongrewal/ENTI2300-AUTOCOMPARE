@@ -19,6 +19,7 @@ const OWNERSHIP = [
   ['fuel', 'Fuel / charging'],
   ['maintenance', 'Maintenance'],
   ['tires', 'Tires reserve'],
+  ['winter', 'Winter tires and swaps'],
   ['repairs', 'Repairs reserve'],
   ['parking', 'Parking'],
   ['tickets', 'Tickets / fines'],
@@ -26,7 +27,7 @@ const OWNERSHIP = [
 ];
 const DEAL_IDS = DEAL.map(([id]) => id);
 const OWNERSHIP_IDS = OWNERSHIP.map(([id]) => id);
-const FORECAST_IDS = ['insurance', 'fuel', 'maintenance', 'tires', 'repairs'];
+const FORECAST_IDS = ['insurance', 'fuel', 'maintenance', 'tires', 'winter', 'repairs'];
 const FIELD_IDS = [...DEAL_IDS, 'age', ...OWNERSHIP_IDS];
 // Field order used by share links created before the quote and age fields existed.
 const LEGACY_FIELD_IDS = ['price', 'downPayment', 'tradeIn', 'interestRate', 'loanTerm', 'taxRate', 'insurance', 'fuel', 'maintenance', 'repairs', 'tires', 'parking', 'tickets', 'other'];
@@ -57,7 +58,7 @@ const CATEGORIES = [
   { label: 'Loan payment', color: '#f2a600', get: (v, r) => r.payment },
   { label: 'Insurance', color: '#ee7fac', get: v => v.insurance },
   { label: 'Fuel / charging', color: '#008a17', get: v => v.fuel },
-  { label: 'Maintenance & tires', color: '#6a4ce2', get: v => v.maintenance + v.tires },
+  { label: 'Maintenance & tires', color: '#6a4ce2', get: v => v.maintenance + v.tires + v.winter },
   { label: 'Repairs reserve', color: '#367c80', get: v => v.repairs },
   { label: 'Parking, fines & other', color: '#ec4647', get: v => v.parking + v.tickets + v.other }
 ];
@@ -124,7 +125,7 @@ function makeVehicle(slot, name, values, extra = {}) {
   FIELD_IDS.forEach(id => { v[id] = String(values[id] ?? (id === 'quote' ? '' : 0)); });
   // dealer 'x' is a real dealership the buyer looked up: dealerName and dealerScore hold what they found.
   // search is the buyer's own text for the deal lookup; empty means "use the chosen vehicle".
-  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', dealerName: '', dealerScore: '', search: '', ...extra };
+  return { slot, name, values: v, manual: [], lookup: null, distance: DISTANCE_DEFAULT, dealer: '', dealerName: '', dealerScore: '', search: '', winterSet: false, tank: '', ...extra };
 }
 
 // The opening comparison tells the story: the quote that grew at signing versus the trusted dealer.
@@ -219,16 +220,18 @@ function parseVehicle(veh) {
   if (rating) {
     const km = Number(veh.distance);
     if (!veh.distance.trim() || !Number.isFinite(km) || km < 0 || !Number.isInteger(km)) invalid.add('distance');
-    else forecast = forecastOwnership(rating, values.age, km, values.price, specFor(veh));
+    else forecast = forecastOwnership(rating, values.age, km, values.price, specFor(veh), veh.winterSet);
   }
   OWNERSHIP_IDS.forEach(id => {
     const manual = veh.manual.includes(id);
-    if (forecast && FORECAST_IDS.includes(id) && !manual) {
+    // The winter line is only forecast once the buyer ticks "Winter tire set".
+    const noWinter = id === 'winter' && !veh.winterSet;
+    if (forecast && FORECAST_IDS.includes(id) && !manual && !noWinter) {
       values[id] = forecast[id];
       sources[id] = id === 'fuel' ? 'nrcan' : forecast.specBased.includes(id) ? 'specs' : 'estimate';
     } else {
       check(id);
-      sources[id] = manual ? 'yours' : FORECAST_IDS.includes(id) ? 'example' : 'none';
+      sources[id] = manual ? 'yours' : FORECAST_IDS.includes(id) && !noWinter ? 'example' : 'none';
     }
   });
   return { ok: invalid.size === 0, values, invalid, sources, forecast };
@@ -284,7 +287,7 @@ function cumulative(v, r, m) {
   return v.downPayment + r.payment * Math.min(m, v.loanTerm) + r.running * m;
 }
 
-function forecastOwnership(vehicle, age, annualDistance, price, spec) {
+function forecastOwnership(vehicle, age, annualDistance, price, spec, winterSet) {
   const [, , vehicleClass, , , fuelCode, liquid, electric, blended] = vehicle;
   const fuel = fuels[fuelCode];
   const monthlyKm = annualDistance / 12;
@@ -308,7 +311,10 @@ function forecastOwnership(vehicle, age, annualDistance, price, spec) {
   const maintenance = (fuelCode === 'B' ? 25 : 35) + monthlyKm * perKm;
   let tireRate = largeVehicle ? 0.025 : 0.018;
   if (spec?.kg) { tireRate = 0.006 + spec.kg * 0.00001; specBased.push('tires'); }
-  const tires = monthlyKm * tireRate;
+  // With a winter set, the regular tires cover about 7 months of the year. The winter line is a set
+  // bought for about $1,000 ($1,300 for larger vehicles) and used for 5 winters, plus two $90 swaps a year.
+  const tires = monthlyKm * tireRate * (winterSet ? 7 / 12 : 1);
+  const winter = winterSet ? (largeVehicle ? 1300 : 1000) / 60 + 15 : 0;
   const repairs = 25 + Math.min(age, 20) * 5 + monthlyKm * 0.012 + (largeVehicle ? 15 : 0);
 
   const assumptions = [
@@ -317,7 +323,7 @@ function forecastOwnership(vehicle, age, annualDistance, price, spec) {
     electric ? `electricity at ${money(electricityRate)}/kWh` : '',
     electric && liquid ? `${plugInChargeShare * 100}% of distance on battery` : '',
   ].filter(Boolean);
-  return { fuel: energy, insurance, maintenance, tires, repairs, assumptions, specBased };
+  return { fuel: energy, insurance, maintenance, tires, winter, repairs, assumptions, specBased };
 }
 
 function results() {
@@ -393,7 +399,9 @@ $('add-vehicle').addEventListener('click', () => {
     dealer: current.dealer,
     dealerName: current.dealerName,
     dealerScore: current.dealerScore,
-    search: current.search
+    search: current.search,
+    winterSet: current.winterSet,
+    tank: current.tank
   });
   state.vehicles.push(copy);
   selectVehicle(state.vehicles.length - 1);
@@ -440,6 +448,7 @@ function renderForm() {
   $('dealer-name').value = veh.dealerName;
   $('dealer-score').value = veh.dealerScore;
   $('listing-query').value = veh.search || vehicleQuery(veh);
+  $('winter-set').checked = veh.winterSet;
   const rating = ratingFor(veh);
   $('year').value = veh.lookup?.year || '';
   renderLookup(rating?.[0] ?? veh.lookup?.make, rating?.[1] ?? veh.lookup?.model, veh.lookup?.index ?? (veh.lookup ? '' : undefined));
@@ -465,6 +474,8 @@ $('calculator').addEventListener('input', e => {
     veh.dealerName = e.target.value;
   } else if (id === 'dealer-score') {
     veh.dealerScore = e.target.value;
+  } else if (id === 'tank-size') {
+    veh.tank = e.target.value;
   } else if (id === 'listing-query') {
     veh.search = e.target.value.trim() === vehicleQuery(veh) ? '' : e.target.value;
   } else if (id.startsWith('ti-')) {
@@ -491,6 +502,15 @@ $('cost-rows').addEventListener('click', e => {
   $(id).focus();
 });
 
+// Ticking "Winter tire set" adds the winter line: forecast for a chosen vehicle, an example amount otherwise.
+$('winter-set').addEventListener('change', e => {
+  const veh = activeVehicle();
+  veh.winterSet = e.target.checked;
+  veh.manual = veh.manual.filter(id => id !== 'winter');
+  veh.values.winter = veh.winterSet ? '32' : '0';
+  update();
+});
+
 $('dealer').addEventListener('change', e => {
   activeVehicle().dealer = e.target.value;
   update();
@@ -504,6 +524,7 @@ $('preset').addEventListener('change', e => {
   veh.name = name;
   veh.manual = [];
   veh.lookup = null;
+  veh.winterSet = false;
   veh.distance = DISTANCE_DEFAULT;
   renderTabs();
   renderForm();
@@ -686,6 +707,7 @@ function update() {
   const all = results();
   const res = all[state.active];
   renderFields(res);
+  renderTank(res);
   renderListings(res);
   renderFinancing(res);
   renderQuoteCheck(res);
@@ -796,6 +818,56 @@ function renderListings(res) {
   $('dealer-score').setAttribute('aria-invalid', badScore);
   $('dealer-score-error').textContent = badScore ? 'Enter a rating from 0 to 5.' : '';
   $('dealer-links').innerHTML = linkRow(dealerLinks(veh.dealerName.trim(), ratingFor(veh)?.[0], state.city));
+}
+
+// Typical tank size for a vehicle class, used until the buyer enters the real one.
+function typicalTank(vehicleClass) {
+  if (/pickup truck: standard/i.test(vehicleClass)) return 100;
+  if (/sport utility vehicle: standard/i.test(vehicleClass)) return 80;
+  if (/pickup|van/i.test(vehicleClass)) return 75;
+  if (/sport utility|special purpose/i.test(vehicleClass)) return 55;
+  if (/full-size/i.test(vehicleClass)) return 68;
+  if (/mid-size/i.test(vehicleClass)) return 58;
+  if (/subcompact|minicompact/i.test(vehicleClass)) return 42;
+  if (/compact|station wagon: small/i.test(vehicleClass)) return 48;
+  return 55;
+}
+
+// What a fill-up costs and how far it goes, from the fuel rating and the tank size.
+function renderTank(res) {
+  const veh = res.veh;
+  const rating = ratingFor(veh);
+  const input = $('tank-size'), tag = $('tank-src'), stats = $('tank-stats');
+  const fuel = rating && fuels[rating[5]];
+  const usesTank = Boolean(rating && rating[6] && fuel.unit === 'L');
+  input.disabled = !usesTank;
+  $('tank-size-error').textContent = '';
+  input.setAttribute('aria-invalid', false);
+  if (!usesTank) {
+    input.value = '';
+    tag.textContent = '';
+    tag.className = 'src';
+    stats.innerHTML = `<p class="empty">${rating ? 'No fuel tank' : 'Choose a vehicle for tank costs'}</p>`;
+    return;
+  }
+  const typical = typicalTank(rating[2]);
+  const raw = veh.tank.trim();
+  const n = Number(raw);
+  const bad = raw !== '' && !(Number.isFinite(n) && n >= 5 && n <= 300);
+  const custom = raw !== '' && !bad;
+  const size = custom ? n : typical;
+  if (document.activeElement !== input) input.value = raw || typical;
+  input.setAttribute('aria-invalid', bad);
+  $('tank-size-error').textContent = bad ? 'Enter a tank size from 5 to 300 litres.' : '';
+  tag.textContent = SOURCE_LABELS[custom ? 'yours' : 'estimate'];
+  tag.className = `src src-${custom ? 'yours' : 'estimate'}`;
+  const perTank = size / rating[6] * 100;
+  const km = Number(veh.distance);
+  const fills = !res.invalid.has('distance') && km > 0 ? km / 12 / perTank : null;
+  const stat = (value, label) => `<div><strong>${value}</strong><span>${label}</span></div>`;
+  stats.innerHTML = stat(money0(size * fuel.rate), 'full tank')
+    + stat(`${Math.round(perTank).toLocaleString('en-CA')} km`, 'per tank')
+    + (fills === null ? '' : stat(fills.toFixed(1), 'fill-ups a month'));
 }
 
 function specSummary(spec) {
@@ -961,11 +1033,11 @@ function renderInsight(all, valid) {
     const byReal = [...valid].sort((a, b) => a.shown - b.shown);
     const cheap = byReal[0], dear = byReal[byReal.length - 1];
     const gap = dear.shown - cheap.shown;
-    el.textContent = gap < 1
+    el.innerHTML = gap < 1
       ? `About the same real cost ${viewPhrase()}`
       : valid.length > 2
-        ? `${cheap.name} costs the least ${viewPhrase()}`
-        : `${cheap.name} costs ${money0(gap)} less ${viewPhrase()}`;
+        ? `${esc(cheap.name)} costs the least ${viewPhrase()}`
+        : `${esc(cheap.name)} costs <b>${money0(gap)}</b> less ${viewPhrase()}`;
     const byMonth = [...valid].sort((a, b) => a.r.total - b.r.total);
     if (gap >= 1 && byMonth[0] !== cheap) {
       points.push(`Lowest monthly cost: ${byMonth[0].name}`);
@@ -994,7 +1066,7 @@ function renderTiles(all, valid) {
       if (x.p.owed > 0.5) chips.push(`⚠ ${money0(x.p.owed)} still owed`);
       if (x.share !== null) chips.push(`${x.share > BUDGET_SHARE ? '⚠ ' : ''}${Math.round(x.share * 100)}% of take-home pay`);
     }
-    return `<button type="button" class="tile${x.index === state.active ? ' is-active' : ''}" data-index="${x.index}" aria-label="Edit ${esc(x.name)}">
+    return `<button type="button" class="tile${x.index === state.active ? ' is-active' : ''}${sub === '✓ Lowest real cost' ? ' is-best' : ''}" data-index="${x.index}" aria-label="Edit ${esc(x.name)}">
       <span class="tile-name"><span class="swatch" style="background:${x.color}"></span>${esc(x.name)}</span>
       <span class="tile-value">${x.r ? money0(x.shown) : '—'}<small> real cost ${perYear() ? 'per year' : x.r ? `over ${span(x.M)}` : ''}</small></span>
       <span class="tile-sub">${sub}</span>
@@ -1269,7 +1341,7 @@ function encodeState() {
     c: state.city,
     o: state.offers.map(offer => [offer.name, offer.rate, offer.term]),
     i: state.income,
-    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer, dn: veh.dealerName, ds: veh.dealerScore, q: veh.search }))
+    v: state.vehicles.map(veh => ({ s: veh.slot, n: veh.name, f: veh.values, m: veh.manual, l: veh.lookup, d: veh.distance, dl: veh.dealer, dn: veh.dealerName, ds: veh.dealerScore, q: veh.search, w: veh.winterSet ? 1 : 0, t: veh.tank }))
   };
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   let bin = '';
@@ -1323,7 +1395,9 @@ function loadFromHash() {
         dealer: v.dl === 'x' || Object.hasOwn(DEALERS, v.dl) ? v.dl : '',
         dealerName: String(v.dn ?? '').slice(0, 60),
         dealerScore: String(v.ds ?? '').slice(0, 6),
-        search: String(v.q ?? '').slice(0, 80)
+        search: String(v.q ?? '').slice(0, 80),
+        winterSet: v.w === 1,
+        tank: String(v.t ?? '').slice(0, 6)
       };
     });
     if (!vehicles.length) return null;

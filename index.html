@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="A car's real cost and the dealer's reputation in one view. A design thinking prototype.">
 <title>Beyond the Sticker Price</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=Open+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -21,7 +24,7 @@
       <h1>See the receipt<br><span>before you sign.</span></h1>
       <p class="intro">Real cost. Dealer reputation. One view.</p>
     </div>
-    <div class="hero-mark" aria-hidden="true"><span>REAL COST</span><strong>$ ?</strong></div>
+    <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i></div>
   </div>
 </div>
 
@@ -169,6 +172,18 @@
         <p class="step">04 · AFTER THE SALE</p>
         <h2>Running costs each month</h2>
         <div id="cost-rows" class="cost-rows"></div>
+        <label class="check-row" for="winter-set"><input type="checkbox" id="winter-set"> Winter tire set</label>
+        <div class="tank">
+          <div class="tank-field">
+            <label for="tank-size">Fuel tank (L)</label>
+            <div class="tank-input">
+              <input id="tank-size" type="number" inputmode="decimal" min="5" max="300" step="1" aria-describedby="tank-size-error">
+              <span class="src" id="tank-src"></span>
+            </div>
+            <span class="field-error" id="tank-size-error"></span>
+          </div>
+          <div class="tank-stats" id="tank-stats"></div>
+        </div>
         <ul class="source-key">
           <li><span class="src src-nrcan">NRCan rating</span> Government data</li>
           <li><span class="src src-specs">Spec-based estimate</span> Power, weight, engine</li>

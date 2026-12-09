@@ -16,6 +16,8 @@ A design thinking prototype for car buyers, built with plain HTML, CSS, and Java
 | **Trade-in estimator**: a dealer-offer range and a private-sale range | Trade-ins are hard to value |
 | **Dealer reputation**: reviews from several sites in one place, price-match rate, what to watch for | Trust: reputation is the signal buyers value most |
 | **Running costs with source labels**: every figure says whether it is a government rating, an estimate from the model's specifications, a broader estimate, an example, or the buyer's own number | Confidence in the numbers |
+| **Fuel tank**: what a full tank costs, how far it goes and how many fill-ups a month, from the fuel rating and an editable tank size | Hidden costs |
+| **Winter tire set**: a tick box that adds a winter set and seasonal swaps to the running costs | Hidden costs: an easy cost to forget in Alberta |
 | **Side-by-side comparison** of up to three vehicles, cost next to what you get for it, with a plain-language verdict | Buyers research hard and still walk in unsure |
 | **Shop for financing**: compares the deal's loan with up to three other offers by monthly payment and total interest, applies one with "Use", and links to rate comparison pages and nearby credit unions | High stakes: some buyers finance a car they can't afford |
 | **Budget check** and **still owed** on long loans | High stakes: some buyers finance a car they can't afford |
@@ -31,6 +33,8 @@ This is a prototype, so it does not use live data. The following are illustrativ
 - **Dealers** are fictional ("Sample Dealer A", "B", "C") with made-up review figures.
 - **Resale and trade-in values** come from a simple curve: about 20% of value lost in the first year, then about 13% a year.
 - **Insurance, maintenance, tires and repairs** are budgeting formulas. Where the specifications dataset covers the vehicle they use its power, weight and cylinder count; otherwise they use its vehicle class.
+- **Tank size** starts at a typical figure for the vehicle's class (for example 55 L for a small SUV) until the buyer enters the real one.
+- **Winter tires**, when ticked, assume a set bought for about $1,000 ($1,300 for SUVs, pickups and vans) and used for five winters, plus two $90 swaps a year. The regular tire reserve then covers about seven months of the year.
 - **Example vehicles** use round, plausible numbers, not quotes.
 - **Financing offers** start with two sample offers (a bank at 7.49% over 72 months and a credit union at 6.2% over 60 months). They are not real quotes.
 
@@ -71,6 +75,7 @@ Configure GitHub Pages to deploy from your main branch and the root folder.
 - Repair and tire reserves are budgeting amounts; actual spending varies.
 - The budget check uses a common rule of thumb: all car costs under about 20% of take-home pay.
 - Deal and dealership links open the other sites' own search pages in a new tab. The site does not load or store listings or reviews; a looked-up dealership's rating is typed in by the buyer. Catalog model names are simplified for the search ("Civic Sedan" becomes "Civic"), so some models may need the search adjusted on the listing site.
+- The page loads its fonts (Archivo and Open Sans) from Google Fonts and falls back to Arial without them.
 - Calculations run in the browser. There is no database; entered values are kept only in the page URL.
 
 ## Quick check
